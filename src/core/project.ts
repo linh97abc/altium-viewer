@@ -1,4 +1,5 @@
 import { AltiumBinaryPcbDoc, AltiumPcbDoc, AltiumSchDoc, parseAltiumFile, serializeAltiumSheetToSvg } from 'altiumts'
+import { correctFontSizes } from './font-size.ts'
 import { type Box, SHEET_MARGIN } from './geometry.ts'
 import { automaticScope, buildNets, type Net, type NetScope } from './netlist.ts'
 import { type PcbDocument, readPcb, renderPcb } from './pcb.ts'
@@ -176,7 +177,7 @@ export class AltiumProject {
   sheetSvg(index: number): string {
     const document = this.documents[index]
     if (!document) throw new RangeError(`Không có sheet số ${index + 1}`)
-    return serializeAltiumSheetToSvg(document, { margin: SHEET_MARGIN, title: this.sheets[index]!.name })
+    return correctFontSizes(serializeAltiumSheetToSvg(document, { margin: SHEET_MARGIN, title: this.sheets[index]!.name }))
   }
 
   component(designator: string): Component | undefined {

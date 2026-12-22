@@ -1,5 +1,5 @@
 // Bundle the MCP server into dist-mcp/: the server, the script it runs to rasterize SVG, and the native
-// module that script loads.
+// module and fonts that script loads. The app uses the same fonts on Linux.
 import { cp, mkdir, readdir, rm } from 'node:fs/promises'
 import { build } from 'esbuild'
 
@@ -28,4 +28,5 @@ await build({
 for (const name of await readdir(modules)) {
   await cp(`${modules}${name}`, `${out}node_modules/@resvg/${name}`, { recursive: true })
 }
+await cp(new URL('../assets/fonts/', import.meta.url).pathname, `${out}fonts`, { recursive: true })
 console.log(`MCP server: ${out}altium-mcp.mjs`)

@@ -5,7 +5,11 @@ type Fields = Record<string, string | number>
 const line = (fields: Fields) => Object.entries(fields).map(([k, v]) => `|${k}=${v}`).join('')
 
 export class SheetBuilder {
-  private readonly records: Fields[] = [{ RECORD: 31, SHEETSTYLE: 0 }]
+  private readonly records: Fields[]
+
+  constructor(settings: Fields = {}) {
+    this.records = [{ RECORD: 31, SHEETSTYLE: 0, ...settings }]
+  }
 
   add(fields: Fields): number {
     this.records.push(fields)
@@ -78,7 +82,7 @@ export class SheetBuilder {
   }
 }
 
-export const sheet = () => new SheetBuilder()
+export const sheet = (settings?: Fields) => new SheetBuilder(settings)
 
 export function openFixture(sheets: Record<string, SheetBuilder>, design = '', rest = ''): Promise<AltiumProject> {
   const documents = Object.keys(sheets).map((name, i) => `[Document${i + 1}]\r\nDocumentPath=${name}`)

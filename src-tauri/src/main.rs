@@ -92,7 +92,27 @@ fn copy_image(app: AppHandle, request: Request<'_>) -> Result<(), String> {
     app.clipboard().write_image(&image).map_err(|e| e.to_string())
 }
 
+/// Linux has no Arial or Times New Roman, so add the fonts we ship to those of the system. Drawings are shown as images,
+/// which cannot use web fonts. The web view runs in a process of its own and inherits the variable.
+#[cfg(target_os = "linux")]
+fn use_bundled_fonts(package: &tauri::PackageInfo) {
+    if std::env::var_os("FONTCONFIG_FILE").is_some() {
+        return;
+    }
+    let config = tauri::utils::platform::resource_dir(package, &tauri::Env::default())
+        .map(|resources| resources.join("mcp/fonts/fonts.conf"));
+    if let Ok(config) = config {
+        if config.exists() {
+            std::env::set_var("FONTCONFIG_FILE", config);
+        }
+    }
+}
+
 fn main() {
+    let context = tauri::generate_context!();
+    // Before anything else: threads may read the environment later.
+    #[cfg(target_os = "linux")]
+    use_bundled_fonts(context.package_info());
     tauri::Builder::default()
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_dialog::init())
@@ -103,7 +123,7 @@ fn main() {
             copy_text,
             copy_image
         ])
-        .run(tauri::generate_context!())
+        .run(context)
         .expect("không khởi động được Altium Viewer");
 }
 
