@@ -31,6 +31,11 @@
     "typescript": "^7.1.2",
     "vite": "^8.4.5"
   },
+  "overrides": {
+    "altiumts": {
+      "typescript": "$typescript"
+    }
+  },
   "scripts": {
     "dev": "vite",
     "build": "npm run check && npm run build:mcp && vite build",
