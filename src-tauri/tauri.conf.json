@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Altium Viewer",
+  "productName": "altium-viewer",
   "version": "../package.json",
   "identifier": "dev.altiumviewer.app",
   "build": {
