@@ -415,11 +415,11 @@ function withContext(box: Box, minWidth: number, minHeight: number, page: Box): 
   return area.maxX > area.minX && area.maxY > area.minY ? area : grown
 }
 
-function picture(svg: string, caption: string): CallToolResult {
+async function picture(svg: string, caption: string): Promise<CallToolResult> {
   return {
     content: [
       { type: 'text', text: caption },
-      { type: 'image', mimeType: 'image/png', data: renderPng(svg).toString('base64') },
+      { type: 'image', mimeType: 'image/png', data: (await renderPng(svg)).toString('base64') },
     ],
   }
 }

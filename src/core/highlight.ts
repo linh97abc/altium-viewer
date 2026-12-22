@@ -57,6 +57,9 @@ export function focusBox(sheetIndex: number, focus: SheetFocus): Box | undefined
   return boxOf(points)
 }
 
+/** The clips altiumts puts on the sheet and on each text frame. */
+const SHEET_CLIPS = / clip-path="url\(#altium-(?:sheet-paper|text-frame-[^)"]*)\)"/g
+
 /** Insert an overlay, optionally crop, and set the output size of a rendered SVG. */
 export function composeSvg(svg: string, options: { overlay?: string; crop?: Box; longestSide?: number }): string {
   const viewBox = /viewBox="([-\d.]+) ([-\d.]+) ([\d.]+) ([\d.]+)"/.exec(svg)
@@ -75,7 +78,10 @@ export function composeSvg(svg: string, options: { overlay?: string; crop?: Box;
     .replace(/ width="[^"]*"/, ` width="${n(width * scale)}"`)
     .replace(/ height="[^"]*"/, ` height="${n(height * scale)}"`)
     .replace(viewBox[0], `viewBox="${n(crop.minX)} ${n(crop.minY)} ${n(width)} ${n(height)}"`)
-  const body = svg.slice(svg.indexOf('>') + 1)
+  let body = svg.slice(svg.indexOf('>') + 1)
+  // resvg panics on clipped content that lies too far outside the view. Without the clips, text may
+  // stick out of its frame a little, so whole sheets keep them.
+  if (options.crop) body = body.replace(SHEET_CLIPS, '')
   if (!options.overlay) return head + body
   const end = body.lastIndexOf('</svg>')
   return `${head}${body.slice(0, end)}${options.overlay}</svg>`

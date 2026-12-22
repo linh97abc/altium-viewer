@@ -1,4 +1,5 @@
-// Bundle the MCP server into dist-mcp/: one .mjs file plus the native SVG rasterizer it loads.
+// Bundle the MCP server into dist-mcp/: the server, the script it runs to rasterize SVG, and the native
+// module that script loads.
 import { cp, mkdir, readdir, rm } from 'node:fs/promises'
 import { build } from 'esbuild'
 
@@ -7,8 +8,12 @@ const modules = new URL('../node_modules/@resvg/', import.meta.url).pathname
 await rm(out, { recursive: true, force: true })
 await mkdir(`${out}node_modules/@resvg`, { recursive: true })
 await build({
-  entryPoints: [new URL('../src/mcp/server.ts', import.meta.url).pathname],
-  outfile: `${out}altium-mcp.mjs`,
+  entryPoints: {
+    'altium-mcp': new URL('../src/mcp/server.ts', import.meta.url).pathname,
+    rasterize: new URL('../src/mcp/rasterize.ts', import.meta.url).pathname,
+  },
+  outdir: out,
+  outExtension: { '.js': '.mjs' },
   bundle: true,
   platform: 'node',
   format: 'esm',
