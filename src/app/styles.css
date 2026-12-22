@@ -288,6 +288,66 @@ nav li.empty {
   pointer-events: none;
 }
 
+.band {
+  position: absolute;
+  border: 1.5px dashed #e6007a;
+  background: rgb(230 0 122 / 0.08);
+  pointer-events: none;
+}
+
+.menu {
+  position: fixed;
+  inset: auto;
+  min-width: 240px;
+  max-width: 440px;
+  margin: 0;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: 0 6px 24px rgb(0 0 0 / 0.22);
+}
+
+.menu button {
+  display: flex;
+  gap: 24px;
+  justify-content: space-between;
+  align-items: baseline;
+  width: 100%;
+  padding: 6px 10px;
+  border: 0;
+  text-align: left;
+}
+
+.menu button:focus-visible {
+  outline: 0;
+  background: var(--current);
+}
+
+.menu small {
+  overflow-wrap: anywhere;
+  text-align: right;
+}
+
+.notice {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  max-width: calc(100% - 24px);
+  padding: 7px 14px;
+  border-radius: 6px;
+  background: var(--accent);
+  color: var(--on-accent);
+  transform: translateX(-50%);
+}
+
+.notice.failed {
+  border: 1px solid var(--danger);
+  background: var(--panel);
+  color: var(--danger);
+}
+
 .board3d canvas {
   display: block;
 }

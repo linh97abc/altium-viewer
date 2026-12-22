@@ -5,6 +5,7 @@ App desktop (Tauri) để xem project Altium mà không cần cài Altium, kèm 
 - **Schematic**: xem từng sheet, bấm vào dây hoặc linh kiện để xem kết nối, tìm theo tên, giá trị, footprint.
 - **PCB**: bật/tắt lớp, nhìn từ mặt dưới, làm nổi một net hoặc linh kiện trên nền tối.
 - **3D**: board và model STEP nhúng trong file PCB.
+- **Chép ra ngoài**: tên, giá trị, part number, danh sách chân kèm net (dán thẳng vào bảng tính), chữ trên bản vẽ, hoặc một vùng thành ảnh PNG.
 - **MCP**: 10 công cụ chỉ đọc, chạy độc lập, không cần mở app.
 
 ## Chạy
@@ -27,6 +28,9 @@ Bản cài đặt nằm trong `src-tauri/target/release/bundle/`. App nhận đ�
 | F | Vừa khung |
 | Page Up / Page Down | Sheet trước / sau |
 | Esc | Bỏ chọn |
+| Ctrl+C | Chép tên net, hoặc tên và giá trị của linh kiện đang chọn |
+| Chuột phải | Menu chép những gì nằm dưới con trỏ (schematic, PCB 2D) |
+| Shift + kéo | Chép vùng được khoanh thành ảnh (schematic, PCB 2D) |
 
 ## Kết nối Claude Code
 

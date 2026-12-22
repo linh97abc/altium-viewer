@@ -13,8 +13,8 @@ export function distanceToSegment(p: Pt, a: Pt, b: Pt): number {
   return Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy)
 }
 
-/** What lies under a point of a sheet (schematic coordinates): a net first, then a component. */
-export function pickOnSheet(at: Pt, tolerance: number, sheet: number, nets: Net[], components: Component[]): Selection | undefined {
+/** The net drawn at a point of a sheet (schematic coordinates). */
+export function netAt(at: Pt, tolerance: number, sheet: number, nets: Net[]): Net | undefined {
   let best: { distance: number; net: Net } | undefined
   for (const net of nets) {
     for (const geometry of net.geometry) {
@@ -28,18 +28,29 @@ export function pickOnSheet(at: Pt, tolerance: number, sheet: number, nets: Net[
       for (const point of geometry.points) consider(Math.hypot(at.x - point.x, at.y - point.y))
     }
   }
-  if (best) return { kind: 'net', name: best.net.name }
-  let found: { area: number; name: string } | undefined
+  return best?.net
+}
+
+/** The smallest component drawn around a point of a sheet. */
+export function componentAt(at: Pt, tolerance: number, sheet: number, components: Component[]): Component | undefined {
+  let found: { area: number; component: Component } | undefined
   for (const component of components) {
     for (const { sheet: on, box } of component.places) {
       if (on !== sheet) continue
       if (at.x < box.minX - tolerance || at.x > box.maxX + tolerance) continue
       if (at.y < box.minY - tolerance || at.y > box.maxY + tolerance) continue
       const area = (box.maxX - box.minX) * (box.maxY - box.minY)
-      if (!found || area < found.area) found = { area, name: component.designator }
+      if (!found || area < found.area) found = { area, component }
     }
   }
-  return found && { kind: 'component', name: found.name }
+  return found?.component
+}
+
+export function pickOnSheet(at: Pt, tolerance: number, sheet: number, nets: Net[], components: Component[]): Selection | undefined {
+  const net = netAt(at, tolerance, sheet, nets)
+  if (net) return { kind: 'net', name: net.name }
+  const component = componentAt(at, tolerance, sheet, components)
+  return component && { kind: 'component', name: component.designator }
 }
 
 /** What lies under a point of the board (mils), on the layers that are showing. */

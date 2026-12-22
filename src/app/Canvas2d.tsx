@@ -1,10 +1,12 @@
-import { type ReactNode, type Ref, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react'
-import type { Box, Pt } from '../core/geometry.ts'
+import { type PointerEvent, type ReactNode, type Ref, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react'
+import { type Box, boxOf, type Pt } from '../core/geometry.ts'
 
 export interface Canvas2dHandle {
   fit(): void
   /** Bring an area (drawing coordinates) into view with room around it. */
   focus(box: Box): void
+  /** PNG of an area (drawing coordinates), or of everything, with its highlights. */
+  capture(box?: Box): Promise<Uint8Array>
 }
 
 interface View {
@@ -26,25 +28,41 @@ interface Props {
   /** Vector marks drawn on top, in drawing coordinates. */
   children?: ReactNode
   onPick(at: Pt, tolerance: number): void
+  /** Right click; `screen` is where a menu belongs. */
+  onMenu(at: Pt, tolerance: number, screen: Pt): void
+  /** An area was framed with Shift + drag. */
+  onRegion(box: Box): void
 }
 
 const REDRAW_DELAY = 140
+/** Laid over the board so that highlighted items stand out. */
+const DIM = 'rgba(0,0,0,0.62)'
+/** Captures are redrawn from the vectors, so a small area still gives a sharp picture. */
+const CAPTURE_SIZE = { least: 1600, most: 4000 }
+
+/** An SVG as an image. The URL must outlive decoding, not the image. */
+async function decodeSvg(svg: string): Promise<HTMLImageElement> {
+  const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }))
+  try {
+    const image = new Image()
+    image.src = url
+    await image.decode()
+    return image
+  } finally {
+    URL.revokeObjectURL(url)
+  }
+}
 
 function useSvgImage(svg: string | undefined): HTMLImageElement | undefined {
   const [image, setImage] = useState<HTMLImageElement>()
   useEffect(() => {
     if (!svg) return setImage(undefined)
     let live = true
-    const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }))
-    const next = new Image()
-    next.src = url
-    next
-      .decode()
-      .then(() => live && setImage(next))
+    decodeSvg(svg)
+      .then((next) => live && setImage(next))
       .catch((error) => console.error('Không dựng được bản vẽ', error))
     return () => {
       live = false
-      URL.revokeObjectURL(url)
     }
   }, [svg])
   return image
@@ -55,7 +73,7 @@ function useSvgImage(svg: string | undefined): HTMLImageElement | undefined {
  * view moves that last picture is just transformed: large boards stay smooth.
  */
 export function Canvas2d(props: Props) {
-  const { id, size, mirror = false, onPick } = props
+  const { id, size, mirror = false, onPick, onMenu, onRegion } = props
   const frame = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const marks = useRef<SVGGElement>(null)
@@ -91,7 +109,7 @@ export function Canvas2d(props: Props) {
     if (images.current.base) context.drawImage(images.current.base, 0, 0, size.width, size.height)
     if (images.current.spotlight) {
       context.setTransform(1, 0, 0, 1, 0, 0)
-      context.fillStyle = 'rgba(0,0,0,0.62)'
+      context.fillStyle = DIM
       context.fillRect(0, 0, width, height)
       place()
       context.drawImage(images.current.spotlight, 0, 0, size.width, size.height)
@@ -137,10 +155,61 @@ export function Canvas2d(props: Props) {
     [show, size.width, size.height],
   )
 
+  const capture = useCallback(
+    async (area?: Box) => {
+      const { base: drawing, spotlight: lit } = images.current
+      if (!drawing) throw new Error('bản vẽ chưa dựng xong')
+      const box = {
+        minX: Math.max(area?.minX ?? 0, 0),
+        minY: Math.max(area?.minY ?? 0, 0),
+        maxX: Math.min(area?.maxX ?? size.width, size.width),
+        maxY: Math.min(area?.maxY ?? size.height, size.height),
+      }
+      const width = box.maxX - box.minX
+      const height = box.maxY - box.minY
+      if (width <= 0 || height <= 0) throw new Error('vùng chọn nằm ngoài bản vẽ')
+      const longest = Math.max(width, height)
+      const shown = longest * view.current.scale * (window.devicePixelRatio || 1)
+      const scale = Math.min(CAPTURE_SIZE.most, Math.max(CAPTURE_SIZE.least, shown)) / longest
+      const marked =
+        marks.current?.childElementCount &&
+        (await decodeSvg(
+          `<svg xmlns="http://www.w3.org/2000/svg" width="${size.width}" height="${size.height}" viewBox="0 0 ${size.width} ${size.height}">${marks.current.innerHTML}</svg>`,
+        ))
+      const target = document.createElement('canvas')
+      target.width = Math.max(1, Math.round(width * scale))
+      target.height = Math.max(1, Math.round(height * scale))
+      const context = target.getContext('2d')!
+      // The last row or column may be covered only in part; do not let it show through.
+      context.fillStyle = '#fff'
+      context.fillRect(0, 0, target.width, target.height)
+      const place = () => {
+        const left = mirror ? size.width - box.maxX : box.minX
+        context.setTransform(scale, 0, 0, scale, -left * scale, -box.minY * scale)
+        if (mirror) context.transform(-1, 0, 0, 1, size.width, 0)
+      }
+      place()
+      context.drawImage(drawing, 0, 0, size.width, size.height)
+      if (lit) {
+        context.setTransform(1, 0, 0, 1, 0, 0)
+        context.fillStyle = DIM
+        context.fillRect(0, 0, target.width, target.height)
+        place()
+        context.drawImage(lit, 0, 0, size.width, size.height)
+      }
+      if (marked) context.drawImage(marked, 0, 0, size.width, size.height)
+      const png = await new Promise<Blob | null>((resolve) => target.toBlob(resolve, 'image/png'))
+      if (!png) throw new Error('không tạo được ảnh')
+      return new Uint8Array(await png.arrayBuffer())
+    },
+    [mirror, size.width, size.height],
+  )
+
   useImperativeHandle(
     props.ref,
     () => ({
       fit,
+      capture,
       focus(box) {
         const least = Math.max(size.width, size.height) * 0.22
         const growX = Math.max(0, least - (box.maxX - box.minX)) / 2
@@ -148,7 +217,7 @@ export function Canvas2d(props: Props) {
         show({ minX: box.minX - growX, maxX: box.maxX + growX, minY: box.minY - growY, maxY: box.maxY + growY }, 0.8)
       },
     }),
-    [fit, show, size.width, size.height],
+    [capture, fit, show, size.width, size.height],
   )
 
   // Runs before a parent's effect asks for focus, so opening on an item still lands on it.
@@ -181,15 +250,29 @@ export function Canvas2d(props: Props) {
     return () => element.removeEventListener('wheel', wheel)
   }, [moved])
 
-  const drag = useRef<{ x: number; y: number; far: boolean }>(undefined)
+  const drag = useRef<{ x: number; y: number; far: boolean; frame: boolean }>(undefined)
+  const [band, setBand] = useState<Box>()
+
+  const locate = (event: PointerEvent) => {
+    const area = frame.current!.getBoundingClientRect()
+    const screen = { x: event.clientX - area.left, y: event.clientY - area.top }
+    const { scale, x, y } = view.current
+    const at = { x: (screen.x - x) / scale, y: (screen.y - y) / scale }
+    return { screen, at: mirror ? { x: size.width - at.x, y: at.y } : at }
+  }
+
   return (
     <div
       ref={frame}
       className="canvas2d"
       style={{ background: props.background }}
+      // Right click opens our menu on release, so that right drag can still pan as in Altium.
+      onContextMenu={(event) => event.preventDefault()}
       onPointerDown={(event) => {
         event.currentTarget.setPointerCapture(event.pointerId)
-        drag.current = { x: event.clientX, y: event.clientY, far: false }
+        // Text left selected in a side panel would otherwise be what Ctrl+C copies.
+        window.getSelection()?.removeAllRanges()
+        drag.current = { x: event.clientX, y: event.clientY, far: false, frame: event.shiftKey && event.button === 0 }
       }}
       onPointerMove={(event) => {
         const from = drag.current
@@ -197,27 +280,47 @@ export function Canvas2d(props: Props) {
         const dx = event.clientX - from.x
         const dy = event.clientY - from.y
         if (!from.far && Math.hypot(dx, dy) < 4) return
+        from.far = true
+        if (from.frame) {
+          const { screen } = locate(event)
+          setBand(boxOf([screen, { x: screen.x - dx, y: screen.y - dy }]))
+          return
+        }
         view.current = { ...view.current, x: view.current.x + dx, y: view.current.y + dy }
-        drag.current = { x: event.clientX, y: event.clientY, far: true }
+        from.x = event.clientX
+        from.y = event.clientY
         moved()
       }}
       onPointerUp={(event) => {
         const from = drag.current
         drag.current = undefined
-        if (!from || from.far || event.button !== 0) return
-        const area = event.currentTarget.getBoundingClientRect()
-        const { scale, x, y } = view.current
-        const at = { x: (event.clientX - area.left - x) / scale, y: (event.clientY - area.top - y) / scale }
-        onPick(mirror ? { x: size.width - at.x, y: at.y } : at, 7 / scale)
+        setBand(undefined)
+        if (!from) return
+        const { screen, at } = locate(event)
+        const { scale } = view.current
+        if (from.far) {
+          if (!from.frame) return
+          const across = (event.clientX - from.x) / scale
+          const start = { x: at.x - (mirror ? -across : across), y: at.y - (event.clientY - from.y) / scale }
+          onRegion(boxOf([start, at])!)
+        } else if (event.button === 0) onPick(at, 7 / scale)
+        else if (event.button === 2) onMenu(at, 7 / scale, screen)
       }}
       onPointerCancel={() => {
         drag.current = undefined
+        setBand(undefined)
       }}
     >
       <canvas ref={canvas} />
       <svg aria-hidden="true">
         <g ref={marks}>{props.children}</g>
       </svg>
+      {band && (
+        <div
+          className="band"
+          style={{ left: band.minX, top: band.minY, width: band.maxX - band.minX, height: band.maxY - band.minY }}
+        />
+      )}
     </div>
   )
 }

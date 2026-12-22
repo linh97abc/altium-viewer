@@ -4,7 +4,13 @@ use std::{
     fs, io,
     path::{Component, Path, PathBuf},
 };
-use tauri::{ipc::Response, path::BaseDirectory, AppHandle, Manager};
+use tauri::{
+    image::Image,
+    ipc::{InvokeBody, Request, Response},
+    path::BaseDirectory,
+    AppHandle, Manager,
+};
+use tauri_plugin_clipboard_manager::ClipboardExt;
 
 /// The page may only read Altium documents, never arbitrary files.
 const READABLE: [&str; 3] = ["prjpcb", "schdoc", "pcbdoc"];
@@ -71,13 +77,31 @@ fn mcp_server_path(app: AppHandle) -> Result<PathBuf, String> {
         .map_err(|e| e.to_string())
 }
 
+#[tauri::command]
+fn copy_text(app: AppHandle, text: String) -> Result<(), String> {
+    app.clipboard().write_text(text).map_err(|e| e.to_string())
+}
+
+/// Takes the PNG as the raw request body: as JSON, a large picture would take seconds.
+#[tauri::command]
+fn copy_image(app: AppHandle, request: Request<'_>) -> Result<(), String> {
+    let InvokeBody::Raw(png) = request.body() else {
+        return Err("thiếu dữ liệu ảnh".into());
+    };
+    let image = Image::from_bytes(png).map_err(|e| e.to_string())?;
+    app.clipboard().write_image(&image).map_err(|e| e.to_string())
+}
+
 fn main() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
             read_document,
             startup_path,
-            mcp_server_path
+            mcp_server_path,
+            copy_text,
+            copy_image
         ])
         .run(tauri::generate_context!())
         .expect("không khởi động được Altium Viewer");

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { mcpServerPath } from './backend.ts'
+import { copyText, mcpServerPath } from './backend.ts'
 
 function Copyable({ text }: { text: string }) {
   const [copied, setCopied] = useState(false)
@@ -9,7 +9,7 @@ function Copyable({ text }: { text: string }) {
       <button
         type="button"
         onClick={() =>
-          navigator.clipboard.writeText(text).then(() => {
+          copyText(text).then(() => {
             setCopied(true)
             setTimeout(() => setCopied(false), 1500)
           })

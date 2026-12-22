@@ -23,6 +23,8 @@ export interface Component {
   description: string
   footprint: string
   libReference: string
+  manufacturer: string
+  partNumber: string
   parameters: Record<string, string>
   pins: ComponentPin[]
   /** Where each part is drawn. */
@@ -198,14 +200,6 @@ export class AltiumProject {
     const lines = new Map<string, BomLine>()
     for (const component of this.components) {
       if (skipped.has(component.designator)) continue
-      const find = lookupIn(component.parameters)
-      const pick = (...names: string[]) => {
-        for (const name of names) {
-          const value = find(name)
-          if (value && value !== '*') return value
-        }
-        return ''
-      }
       const line: BomLine = {
         designators: [component.designator],
         quantity: 1,
@@ -213,17 +207,8 @@ export class AltiumProject {
         footprint: component.footprint,
         libReference: component.libReference,
         description: component.description,
-        manufacturer: pick('Manufacturer', 'Manufacturer 1', 'Manufacturer Name', 'Mfr', 'Mfg'),
-        partNumber: pick(
-          'Manufacturer Part Number',
-          'Manufacturer Part Number 1',
-          'Manufacturer Part',
-          'Part Number',
-          'PartNumber',
-          'MPN',
-          'Mfr Part Number',
-          'Mfr PN',
-        ),
+        manufacturer: component.manufacturer,
+        partNumber: component.partNumber,
       }
       const key = JSON.stringify([line.value, line.footprint, line.libReference, line.partNumber])
       const same = lines.get(key)
@@ -282,6 +267,8 @@ function mergeComponents(sheets: Sheet[], nets: Net[]): Component[] {
           description: part.description,
           footprint: part.footprint,
           libReference: part.libReference,
+          manufacturer: firstOf(part.parameters, MANUFACTURER),
+          partNumber: firstOf(part.parameters, PART_NUMBER),
           parameters: part.parameters,
           pins: [],
           places: [],
@@ -302,6 +289,28 @@ function mergeComponents(sheets: Sheet[], nets: Net[]): Component[] {
   })
   for (const component of merged.values()) component.pins.sort((a, b) => natural(a.number, b.number))
   return [...merged.values()].sort((a, b) => natural(a.designator, b.designator))
+}
+
+// Libraries disagree on what these parameters are called.
+const MANUFACTURER = ['Manufacturer', 'Manufacturer 1', 'Manufacturer Name', 'Mfr', 'Mfg']
+const PART_NUMBER = [
+  'Manufacturer Part Number',
+  'Manufacturer Part Number 1',
+  'Manufacturer Part',
+  'Part Number',
+  'PartNumber',
+  'MPN',
+  'Mfr Part Number',
+  'Mfr PN',
+]
+
+function firstOf(parameters: Record<string, string>, names: string[]): string {
+  const find = lookupIn(parameters)
+  for (const name of names) {
+    const value = find(name)
+    if (value && value !== '*') return value
+  }
+  return ''
 }
 
 function valueOf(part: SheetComponent): string {

@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { type Box, boxOf, SHEET_MARGIN } from '../core/geometry.ts'
+import { type Box, boxOf, type Pt, SHEET_MARGIN } from '../core/geometry.ts'
 import { focusBox, sheetOverlay } from '../core/highlight.ts'
 import { defaultLayersOf, type PcbModel } from '../core/pcb-model.ts'
 import {
+  copyImage,
+  copyText,
   loadPcb,
   type OpenProject,
   onFileDrop,
@@ -16,14 +18,31 @@ import {
 import { Board3dView } from './Board3dView.tsx'
 import { Canvas2d, type Canvas2dHandle } from './Canvas2d.tsx'
 import { ConnectDialog } from './ConnectDialog.tsx'
+import { type CopyItem, CopyMenu } from './CopyMenu.tsx'
+import { componentPins, componentText, type Measure, netPins, textAt } from './copy.ts'
+import type { Net } from '../core/netlist.ts'
+import type { Component } from '../core/project.ts'
 import { ComponentPanel, NetPanel } from './Inspector.tsx'
-import { pickOnPcb, pickOnSheet, type Selection } from './pick.ts'
+import { componentAt, netAt, pickOnPcb, pickOnSheet, type Selection } from './pick.ts'
 
 type View = { kind: 'sheet' | 'pcb' | '3d'; index: number }
 type Tab = 'documents' | 'components' | 'nets'
 
 const RECENT_KEY = 'recent-projects'
 const baseName = (path: string) => path.split(/[\\/]/).pop()!
+const shorten = (text: string) => {
+  const line = text.replace(/\s+/g, ' ').trim()
+  return line.length > 42 ? `${line.slice(0, 40)}…` : line
+}
+
+let ruler: CanvasRenderingContext2D | null | undefined
+const measureText: Measure = (text, { family, size, bold, italic }) => {
+  ruler ??= document.createElement('canvas').getContext('2d')
+  if (!ruler) return text.length * size * 0.5
+  ruler.font = `${italic ? 'italic ' : ''}${bold ? 'bold ' : ''}${size}px "${family.replaceAll('"', '')}", serif`
+  return ruler.measureText(text).width
+}
+
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
 function readRecent(): string[] {
@@ -73,6 +92,8 @@ export function App() {
   const [error, setError] = useState('')
   const [recent, setRecent] = useState(readRecent)
   const [connecting, setConnecting] = useState(false)
+  const [notice, setNotice] = useState<{ text: string; failed?: boolean }>()
+  const [menu, setMenu] = useState<{ at: Pt; items: CopyItem[] }>()
   const [layers, setLayers] = useState<string[]>([])
   const [flipped, setFlipped] = useState(false)
   const canvas = useRef<Canvas2dHandle>(null)
@@ -207,6 +228,70 @@ export function App() {
     }
   }, [focus, sheetIndex, pcb, view?.kind])
 
+  useEffect(() => {
+    if (!notice) return
+    const timer = setTimeout(() => setNotice(undefined), notice.failed ? 8000 : 2500)
+    return () => clearTimeout(timer)
+  }, [notice])
+
+  const copy = useCallback((what: string, write: () => Promise<void>) => {
+    write().then(
+      () => setNotice({ text: `Đã chép ${what}` }),
+      (reason) => setNotice({ text: `Không chép được: ${messageOf(reason)}`, failed: true }),
+    )
+  }, [])
+  const copyWords = useCallback(
+    (text: string, what = `“${shorten(text)}”`) => copy(what, () => copyText(text)),
+    [copy],
+  )
+  const copyPicture = useCallback(
+    (area?: Box) =>
+      copy(area ? 'ảnh vùng chọn' : 'ảnh bản vẽ', async () => {
+        // Encoding takes about a second; pasting before that would give the old clipboard.
+        setNotice({ text: 'Đang tạo ảnh…' })
+        await copyImage(await canvas.current!.capture(area))
+      }),
+    [copy],
+  )
+  const valueOf = useCallback(
+    (designator: string) => project?.components.find((c) => c.designator === designator)?.value ?? '',
+    [project],
+  )
+
+  /** Offer everything under the pointer: a line of text, a net and a component can overlap. */
+  const openMenu = (screen: Pt, found: { text?: string; net?: Net; component?: Component; name?: string }) => {
+    const { text, net, component: part, name } = found
+    const items: CopyItem[] = []
+    const word = (label: string, value: string) => {
+      if (value && !items.some((item) => item.preview === shorten(value))) {
+        items.push({ label, preview: shorten(value), run: () => copyWords(value) })
+      }
+    }
+    if (part) {
+      word('Chép tên linh kiện', part.designator)
+      word('Chép giá trị', part.value)
+      word('Chép part number', part.partNumber)
+      items.push({
+        label: 'Chép danh sách chân và net',
+        preview: `${part.designator}, ${part.pins.length} chân`,
+        run: () => copyWords(componentPins(part), `${part.pins.length} chân của ${part.designator}`),
+      })
+    }
+    if (net) {
+      word('Chép tên net', net.name)
+      items.push({
+        label: 'Chép các chân trên net',
+        preview: `${net.name}, ${net.pins.length} chân`,
+        run: () => copyWords(netPins(net, valueOf), `${net.pins.length} chân trên net ${net.name}`),
+      })
+    }
+    if (name) word('Chép tên', name)
+    if (text) word('Chép dòng chữ này', text)
+    items.push({ label: 'Chép cả bản vẽ thành ảnh', run: () => copyPicture() })
+    const stage = document.querySelector('.stage')!.getBoundingClientRect()
+    setMenu({ at: { x: screen.x + stage.left, y: screen.y + stage.top }, items })
+  }
+
   const documents = useMemo<{ view: View; name: string; note: string }[]>(
     () =>
       project
@@ -240,7 +325,14 @@ export function App() {
         const next = documents[at + by]
         if (next) show(next.view)
       }
-      if (control && event.key.toLowerCase() === 'o') void pick()
+      // The menu and the dialog handle their own keys.
+      if (menu || connecting) return
+      if (control && event.key.toLowerCase() === 'c') {
+        const field = event.target instanceof HTMLInputElement ? event.target : undefined
+        const marked = field ? field.selectionStart !== field.selectionEnd : window.getSelection()?.toString()
+        if (marked || !selection) return
+        copyWords(component ? componentText(component) : selection.name)
+      } else if (control && event.key.toLowerCase() === 'o') void pick()
       else if (control && event.key.toLowerCase() === 'f') search.current?.select()
       else if (event.key === 'F5' || (control && event.key.toLowerCase() === 'r')) {
         if (project) void open(project.info.path, true)
@@ -253,7 +345,7 @@ export function App() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [documents, open, pick, project, show, view])
+  }, [component, connecting, copyWords, documents, menu, open, pick, project, selection, show, view])
 
   const key = query.trim().toLowerCase()
   const listed = useMemo(() => {
@@ -416,6 +508,18 @@ export function App() {
             size={{ width: sheet.width + 2 * SHEET_MARGIN, height: sheet.height + 2 * SHEET_MARGIN }}
             svg={sheetDrawing}
             background="var(--desk)"
+            onRegion={copyPicture}
+            onMenu={(at, tolerance, screen) => {
+              const point = { x: at.x - SHEET_MARGIN, y: sheet.height - at.y + SHEET_MARGIN }
+              const note = sheet.notes.find(
+                ({ box }) => point.x >= box.minX && point.x <= box.maxX && point.y >= box.minY && point.y <= box.maxY,
+              )
+              openMenu(screen, {
+                text: note?.text ?? (sheetDrawing && textAt(sheetDrawing, at, measureText)),
+                net: netAt(point, tolerance, sheetIndex, project.nets),
+                component: componentAt(point, tolerance, sheetIndex, project.components),
+              })
+            }}
             onPick={(at, tolerance) =>
               setSelection(
                 pickOnSheet(
@@ -446,6 +550,17 @@ export function App() {
             spotlight={spotlightOptions && spotlight}
             mirror={flipped}
             background="#071a16"
+            onRegion={copyPicture}
+            onMenu={(at, tolerance, screen) => {
+              const point = { x: at.x + pcb.view.minX, y: pcb.view.maxY - at.y }
+              const found = pickOnPcb(point, tolerance, pcb, new Set(layers))
+              const key = found?.name.toUpperCase()
+              const net = found?.kind === 'net' ? project.nets.find((n) => n.name.toUpperCase() === key) : undefined
+              const part =
+                found?.kind === 'component' ? project.components.find((c) => c.designator.toUpperCase() === key) : undefined
+              // Items that exist only on the board still have a name to copy.
+              openMenu(screen, { net, component: part, name: net || part ? undefined : found?.name })
+            }}
             onPick={(at, tolerance) =>
               setSelection(pickOnPcb({ x: at.x + pcb.view.minX, y: pcb.view.maxY - at.y }, tolerance, pcb, new Set(layers)))
             }
@@ -462,6 +577,11 @@ export function App() {
         {loading && (
           <p className="status" role="status">
             {loading}
+          </p>
+        )}
+        {notice && (
+          <p className={notice.failed ? 'notice failed' : 'notice'} role="status">
+            {notice.text}
           </p>
         )}
         {error && (
@@ -508,7 +628,7 @@ export function App() {
             name={selection.name}
             nets={nets}
             sheetNames={sheetNames}
-            valueOf={(designator) => project.components.find((c) => c.designator === designator)?.value ?? ''}
+            valueOf={valueOf}
             onGo={go}
             onSheet={(index) => {
               setView({ kind: 'sheet', index })
@@ -520,10 +640,11 @@ export function App() {
           <p className="hint">
             {view?.kind === '3d'
               ? 'Bấm vào linh kiện để xem thông tin. Kéo để xoay, chuột phải để dời, lăn để phóng.'
-              : 'Bấm vào dây hoặc linh kiện để xem kết nối. Kéo để dời, lăn để phóng, phím F để vừa khung.'}
+              : 'Bấm vào dây hoặc linh kiện để xem kết nối. Kéo để dời, lăn để phóng, phím F để vừa khung. Chuột phải để chép chữ, giữ Shift và kéo để chép một vùng thành ảnh.'}
           </p>
         )}
       </aside>
+      {menu && <CopyMenu at={menu.at} items={menu.items} onClose={() => setMenu(undefined)} />}
       {connecting && <ConnectDialog project={info.path} onClose={() => setConnecting(false)} />}
     </div>
   )

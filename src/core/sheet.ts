@@ -75,6 +75,8 @@ export interface Sheet {
   ports: SheetPort[]
   symbols: SheetSymbol[]
   hasHarness: boolean
+  /** Text frames and notes, whose text wraps and may be cut off in the drawing. */
+  notes: { text: string; box: Box }[]
   /** Free text, notes and text frames, for reading a sheet without looking at it. */
   texts: string[]
   parameters: Record<string, string>
@@ -117,11 +119,16 @@ function readPin(record: AltiumRecord): SheetPin {
   }
 }
 
+const cornerPoints = (record: AltiumRecord): Pt[] => [
+  location(record),
+  { x: coordinate(record, 'CORNER.X'), y: coordinate(record, 'CORNER.Y') },
+]
+
 function graphicPoints(record: AltiumRecord): Pt[] {
   const kind = record.recordKind
   if (kind === '5' || kind === '6' || kind === '7') return getSchematicRecordPoints(record)
   if (kind === '10' || kind === '13' || kind === '14') {
-    return [location(record), { x: coordinate(record, 'CORNER.X'), y: coordinate(record, 'CORNER.Y') }]
+    return cornerPoints(record)
   }
   if (kind === '8' || kind === '11' || kind === '12') {
     const { x, y } = location(record)
@@ -288,6 +295,7 @@ export function readSheet(doc: AltiumSchDoc, path: string): Sheet {
     ports: [],
     symbols: [],
     hasHarness: usesHarness(doc),
+    notes: [],
     texts: [],
     parameters: {},
   }
@@ -320,7 +328,11 @@ export function readSheet(doc: AltiumSchDoc, path: string): Sheet {
       case '4':
       case '28':
       case '209':
-        if (!doc.getParent(record)) sheet.texts.push(text(record, 'TEXT').replaceAll('~1', '\n'))
+        if (!doc.getParent(record)) {
+          const value = text(record, 'TEXT').replaceAll('~1', '\n')
+          sheet.texts.push(value)
+          if (record.recordKind !== '4') sheet.notes.push({ text: value, box: boxOf(cornerPoints(record))! })
+        }
         break
       case '41':
         if (!doc.getParent(record)) {
@@ -371,5 +383,6 @@ export function resolveTexts(doc: AltiumSchDoc, sheet: Sheet, projectScope: Reco
     // record.set() is case-sensitive while files spell the key "Text".
     for (const field of record.fields) if (/^(%UTF8%)?TEXT$/i.test(field.key)) field.value = value
   }
+  for (const note of sheet.notes) note.text = evaluateExpression(note.text, sheetLookup)
   sheet.texts = sheet.texts.map((value) => evaluateExpression(value, sheetLookup)).filter((t) => t.trim())
 }
