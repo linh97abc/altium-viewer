@@ -15,10 +15,11 @@ Cần Node.js 22.18 trở lên, Rust, và [các gói hệ thống của Tauri](h
 ```sh
 npm install
 npm run app                                # chạy bản phát triển
-npm run tauri build -- --bundles deb       # tạo bản cài đặt (.deb)
+npm run tauri build -- --bundles deb       # bản cài đặt cho Linux (.deb)
+npx tauri build --bundles nsis              # bản cài đặt cho Windows (.exe), chạy trên Windows
 ```
 
-Bản cài đặt nằm trong `src-tauri/target/release/bundle/`. App nhận đường dẫn file làm tham số: `altium-viewer Board.PrjPcb`.
+Bản cài đặt nằm trong `src-tauri/target/release/bundle/`. GitHub Actions cũng dựng sẵn cả hai bản (workflow **Linux** và **Windows**, mục Artifacts). Bản Windows cài cho riêng người dùng, không cần quyền admin. App nhận đường dẫn file làm tham số: `altium-viewer Board.PrjPcb`.
 
 | Phím | Tác dụng |
 |---|---|

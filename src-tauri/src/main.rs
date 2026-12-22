@@ -60,13 +60,15 @@ fn read_document(path: PathBuf) -> Result<Response, String> {
 }
 
 /// Document given on the command line, e.g. by a file manager.
+/// dunce leaves out the `\\?\` that Windows puts before full paths: the page shows this one and
+/// passes it on to Claude Code.
 #[tauri::command]
 fn startup_path() -> Option<PathBuf> {
     std::env::args_os()
         .skip(1)
         .map(PathBuf::from)
         .find(|path| is_readable(path))
-        .and_then(|path| fs::canonicalize(path).ok())
+        .and_then(|path| dunce::canonicalize(path).ok())
 }
 
 /// Where the bundled MCP server lives, for the "connect Claude Code" instructions.
@@ -146,7 +148,9 @@ mod tests {
         fs::create_dir_all(root.join("Sheets")).unwrap();
         let file = root.join("Sheets").join("Main.SchDoc");
         fs::write(&file, b"x").unwrap();
-        assert_eq!(find_ignoring_case(&root.join("sheets/MAIN.schdoc")).unwrap(), file);
+        // Windows finds the file under the other name already, so compare what the names lead to.
+        let found = find_ignoring_case(&root.join("sheets/MAIN.schdoc")).unwrap();
+        assert_eq!(fs::canonicalize(found).unwrap(), fs::canonicalize(file).unwrap());
         assert!(find_ignoring_case(&root.join("sheets/other.schdoc")).is_err());
         fs::remove_dir_all(&root).unwrap();
     }

@@ -1,0 +1,62 @@
+name: Linux
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: linux-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  deb:
+    # The package needs at least the glibc of the system it is built on, so do not take the newest.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - name: Install what Tauri needs
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev xvfb
+      - run: npm ci
+      - run: npm test
+      # Before the Rust tests: they need the MCP server that this puts among the app's resources.
+      - run: npx tauri build --bundles deb
+      - run: cargo test --locked
+        working-directory: src-tauri
+
+      - name: Install the package and try it
+        run: |
+          sudo apt-get install -y ./src-tauri/target/release/bundle/deb/*.deb
+          app=/usr/lib/altium-viewer
+          test -f "$app/mcp/altium-mcp.mjs"
+          test "$(FONTCONFIG_FILE=$app/mcp/fonts/fonts.conf fc-match -f '%{file}' Arial:italic)" = "$app/mcp/fonts/ViewerSans-Italic.ttf"
+
+          # Loads the native module and the fonts from the installed folder. Without the text it is 199 bytes.
+          echo '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="50"><text x="5" y="30" font-family="Arial">OK</text></svg>' |
+            node "$app/mcp/rasterize.mjs" > "$RUNNER_TEMP/out.png"
+          test "$(stat -c %s "$RUNNER_TEMP/out.png")" -ge 300
+
+          # 124: still running when the time was up.
+          status=0
+          xvfb-run -a timeout 10 altium-viewer || status=$?
+          test "$status" = 124
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: altium-viewer-linux
+          path: src-tauri/target/release/bundle/deb/*.deb
+          if-no-files-found: error
