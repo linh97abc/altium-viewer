@@ -74,7 +74,7 @@ node scripts/mcp-call.mjs Board.PrjPcb get_net '{"net":"GND"}'
 
 `check-netlist` là cách kiểm tra tốt nhất khi sửa phần dựng netlist: PCB đã đồng bộ với schematic phải khớp 100%.
 
-Phần đọc định dạng Altium dựa trên [altiumts](https://github.com/tscircuit/altiumts) (MIT). Model STEP được chuyển đổi bằng [occt-import-js](https://github.com/kovacsv/occt-import-js) (LGPL-2.1). Khi máy không có Arial hoặc Times New Roman, chữ được vẽ bằng [Liberation Sans và Liberation Serif](https://github.com/liberationfonts/liberation-fonts) (OFL-1.1, trong `assets/fonts`).
+Phần đọc định dạng Altium dựa trên [altiumts](https://github.com/tscircuit/altiumts) (MIT). Model STEP được chuyển đổi bằng [occt-import-js](https://github.com/kovacsv/occt-import-js) (LGPL-2.1). Khi máy không có Arial hoặc Times New Roman, chữ được vẽ bằng [Liberation Sans và Liberation Serif](https://github.com/liberationfonts/liberation-fonts) (OFL-1.1, trong `assets/fonts`). Bản Sans đi kèm mang tên Viewer Sans vì đã sửa chữ `Ệ` nghiêng, xem `scripts/make-sans.py`.
 
 ## Giấy phép
 

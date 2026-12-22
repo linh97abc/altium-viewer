@@ -68,16 +68,16 @@ test('Arial and Times New Roman are drawn with the bundled fonts', () => {
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="50"><text x="5" y="30" font-size="10" font-family="${family}">PC15-OSC32 OUT</text></svg>`
     return new Resvg(withFallbackFonts(svg), { font: { loadSystemFonts: false, fontFiles } }).getBBox()!.width
   }
-  assert.equal(width('Arial'), width('Liberation Sans'))
+  assert.equal(width('Arial'), width('Viewer Sans'))
   assert.equal(width('Times New Roman'), width('Liberation Serif'))
   assert.notEqual(width('Arial'), width('Times New Roman'))
 })
 
 test('fallbacks are named after the font they replace, other families are left alone', () => {
-  assert.equal(withFallbackFonts('<text font-family="Arial">'), '<text font-family="Arial, Liberation Sans">')
+  assert.equal(withFallbackFonts('<text font-family="Arial">'), '<text font-family="Arial, Viewer Sans">')
   assert.equal(
     withFallbackFonts('<text font-family="Arial, sans-serif">'),
-    '<text font-family="Arial, Liberation Sans, sans-serif">',
+    '<text font-family="Arial, Viewer Sans, sans-serif">',
   )
   assert.equal(
     withFallbackFonts('<text font-family="Times New Roman">'),
@@ -86,5 +86,25 @@ test('fallbacks are named after the font they replace, other families are left a
   for (const other of ['Arial Narrow', 'Courier New']) {
     const text = `<text font-family="${other}">`
     assert.equal(withFallbackFonts(text), text)
+  }
+})
+
+/** Runs of ink in a row just below the top of a letter: a circumflex has one tip there, a caron two. */
+function tipsOf(letter: string, family: string, style: string): number {
+  const size = 300
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}"><text x="40" y="220" font-size="200" font-family="${family}" ${style}>${letter}</text></svg>`
+  const { pixels } = new Resvg(svg, { font: { loadSystemFonts: false, fontFiles } }).render()
+  const ink = (x: number, y: number) => pixels[(y * size + x) * 4 + 3]! > 127
+  const columns = [...Array(size).keys()]
+  const top = columns.findIndex((y) => columns.some((x) => ink(x, y)))
+  return columns.filter((x) => ink(x, top + 3) && !ink(x - 1, top + 3)).length
+}
+
+test('Vietnamese letters with a circumflex have one in every style', () => {
+  for (const family of ['Viewer Sans', 'Liberation Serif']) {
+    for (const style of ['', 'font-weight="bold"', 'font-style="italic"', 'font-weight="bold" font-style="italic"']) {
+      assert.equal(tipsOf('Ě', family, style), 2, 'the check must tell a caron from a circumflex')
+      for (const letter of 'ÂÊÔẬỆỘâêôậệộ') assert.equal(tipsOf(letter, family, style), 1, `${letter} in ${family} ${style}`)
+    }
   }
 })
