@@ -1,0 +1,42 @@
+{
+  "name": "altium-viewer",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Xem project Altium (schematic, PCB, 3D) và MCP server cho Claude Code",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "@resvg/resvg-js": "^2.6.2",
+    "@tauri-apps/api": "^2.13.0",
+    "@tauri-apps/plugin-dialog": "^2.9.0",
+    "altiumts": "^0.0.98",
+    "occt-import-js": "^0.0.23",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "three": "^0.188.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.13.1",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@types/three": "^0.188.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "npm run check && npm run build:mcp && vite build",
+    "build:mcp": "node scripts/build-mcp.mjs",
+    "check": "tsc -p .",
+    "test": "node --test test/*.test.ts",
+    "tauri": "tauri",
+    "app": "tauri dev"
+  }
+}

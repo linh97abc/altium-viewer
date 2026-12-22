@@ -1,0 +1,542 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { type Box, boxOf, SHEET_MARGIN } from '../core/geometry.ts'
+import { focusBox, sheetOverlay } from '../core/highlight.ts'
+import { defaultLayersOf, type PcbModel } from '../core/pcb-model.ts'
+import {
+  loadPcb,
+  type OpenProject,
+  onFileDrop,
+  openProject,
+  pcbSvg,
+  pickProject,
+  setTitle,
+  sheetSvg,
+  startupPath,
+} from './backend.ts'
+import { Board3dView } from './Board3dView.tsx'
+import { Canvas2d, type Canvas2dHandle } from './Canvas2d.tsx'
+import { ConnectDialog } from './ConnectDialog.tsx'
+import { ComponentPanel, NetPanel } from './Inspector.tsx'
+import { pickOnPcb, pickOnSheet, type Selection } from './pick.ts'
+
+type View = { kind: 'sheet' | 'pcb' | '3d'; index: number }
+type Tab = 'documents' | 'components' | 'nets'
+
+const RECENT_KEY = 'recent-projects'
+const baseName = (path: string) => path.split(/[\\/]/).pop()!
+const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
+
+function readRecent(): string[] {
+  try {
+    const list = JSON.parse(localStorage.getItem(RECENT_KEY) ?? '[]')
+    return Array.isArray(list) ? list.filter((p) => typeof p === 'string') : []
+  } catch {
+    return []
+  }
+}
+
+/**
+ * Result of the latest call only; earlier ones that finish late are dropped.
+ * A change in `subject` clears the value at once, a change in `details` keeps
+ * showing the old one until the new one is there.
+ */
+function useLatest<T>(
+  load: (() => Promise<T>) | undefined,
+  subject: unknown[],
+  details: unknown[],
+  onError: (message: string) => void,
+): T | undefined {
+  const [state, setState] = useState<{ subject: unknown[]; value: T }>()
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the caller lists what the load depends on
+  useEffect(() => {
+    if (!load) return setState(undefined)
+    let live = true
+    load().then(
+      (value) => live && setState({ subject, value }),
+      (error) => live && onError(messageOf(error)),
+    )
+    return () => {
+      live = false
+    }
+  }, [...subject, ...details])
+  return state?.subject.every((part, i) => part === subject[i]) ? state.value : undefined
+}
+
+export function App() {
+  const [project, setProject] = useState<OpenProject>()
+  const [view, setView] = useState<View>()
+  const [selection, setSelection] = useState<Selection>()
+  const [focus, setFocus] = useState(0)
+  const [tab, setTab] = useState<Tab>('documents')
+  const [query, setQuery] = useState('')
+  const [busy, setBusy] = useState('')
+  const [error, setError] = useState('')
+  const [recent, setRecent] = useState(readRecent)
+  const [connecting, setConnecting] = useState(false)
+  const [layers, setLayers] = useState<string[]>([])
+  const [flipped, setFlipped] = useState(false)
+  const canvas = useRef<Canvas2dHandle>(null)
+  const search = useRef<HTMLInputElement>(null)
+  const opening = useRef(0)
+
+  const open = useCallback(async (path: string, keepView = false) => {
+    const turn = ++opening.current
+    setBusy(`Đang mở ${baseName(path)}…`)
+    setError('')
+    try {
+      const next = await openProject(path)
+      if (turn !== opening.current) return
+      setProject(next)
+      setTitle(`${next.info.name} – Altium Viewer`)
+      setView((old) => {
+        const count = { sheet: next.info.sheets.length, pcb: next.info.pcbs.length, '3d': next.info.pcbs.length }
+        if (keepView && old && old.index < count[old.kind]) return { ...old }
+        return next.info.sheets.length ? { kind: 'sheet', index: 0 } : { kind: 'pcb', index: 0 }
+      })
+      if (!keepView) {
+        setSelection(undefined)
+        setQuery('')
+        setTab('documents')
+      }
+      setRecent((old) => {
+        const list = [path, ...old.filter((p) => p !== path)].slice(0, 8)
+        localStorage.setItem(RECENT_KEY, JSON.stringify(list))
+        return list
+      })
+    } catch (reason) {
+      if (turn === opening.current) setError(`Không mở được ${baseName(path)}: ${messageOf(reason)}`)
+    } finally {
+      if (turn === opening.current) setBusy('')
+    }
+  }, [])
+  const pick = useCallback(async () => {
+    const path = await pickProject()
+    if (path) await open(path)
+  }, [open])
+
+  useEffect(() => {
+    void startupPath().then((path) => {
+      if (path) return open(path)
+    })
+    return onFileDrop(open)
+  }, [open])
+
+  const onBoard = view?.kind === 'pcb' || view?.kind === '3d'
+  const pcb = useLatest<PcbModel>(onBoard ? () => loadPcb(view.index) : undefined, [project, onBoard, view?.index], [], setError)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: each board starts with its own default layers
+  useEffect(() => setLayers(pcb ? defaultLayersOf(pcb.layers) : []), [pcb])
+
+  const sheetIndex = view?.kind === 'sheet' ? view.index : -1
+  const sheet = project?.sheets[sheetIndex]
+  const sheetDrawing = useLatest(sheet ? () => sheetSvg(sheetIndex) : undefined, [project, sheetIndex], [], setError)
+  const showsPcb = view?.kind === 'pcb' && pcb !== undefined && layers.length > 0
+  const side = flipped ? 'bottom' : 'top'
+  const pcbDrawing = useLatest(
+    showsPcb ? () => pcbSvg(view.index, { layers, side }) : undefined,
+    [pcb, showsPcb],
+    [layers, side],
+    setError,
+  )
+
+  const component = useMemo(
+    () => (selection?.kind === 'component' ? project?.components.find((c) => c.designator === selection.name) : undefined),
+    [project, selection],
+  )
+  const nets = useMemo(() => {
+    if (selection?.kind !== 'net' || !project) return []
+    const key = selection.name.toUpperCase()
+    return project.nets.filter((net) => net.name.toUpperCase() === key)
+  }, [project, selection])
+
+  const spotlightOptions = useMemo(() => {
+    if (!pcb || !selection) return undefined
+    const key = selection.name.toUpperCase()
+    if (selection.kind === 'net') {
+      const index = pcb.nets.findIndex((name) => name.toUpperCase() === key)
+      return index < 0 ? undefined : { onlyNets: [index] }
+    }
+    const part = pcb.components.find((c) => c.designator.toUpperCase() === key)
+    return part && { onlyComponents: [part.index] }
+  }, [pcb, selection])
+  const spotlight = useLatest(
+    showsPcb && spotlightOptions ? () => pcbSvg(view.index, { layers, side, ...spotlightOptions }) : undefined,
+    [pcb, showsPcb, spotlightOptions],
+    [layers, side],
+    setError,
+  )
+
+  /** Select from a list or a link: show where it is, not only that it is selected. */
+  const go = useCallback(
+    (next: Selection) => {
+      setSelection(next)
+      setFocus((n) => n + 1)
+      if (!project || view?.kind !== 'sheet') return
+      const key = next.name.toUpperCase()
+      const on =
+        next.kind === 'component'
+          ? project.components.find((c) => c.designator.toUpperCase() === key)?.places.map((p) => p.sheet)
+          : project.nets.filter((n) => n.name.toUpperCase() === key).flatMap((n) => n.geometry.map((g) => g.sheet))
+      if (on?.length && !on.includes(view.index)) setView({ kind: 'sheet', index: on[0]! })
+    },
+    [project, view],
+  )
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs when a focus is requested or its target appears
+  useEffect(() => {
+    if (!focus || !selection) return
+    if (sheet) {
+      const box = focusBox(sheetIndex, component ? { components: [component] } : { nets })
+      if (box) {
+        canvas.current?.focus({
+          minX: box.minX + SHEET_MARGIN,
+          maxX: box.maxX + SHEET_MARGIN,
+          minY: sheet.height - box.maxY + SHEET_MARGIN,
+          maxY: sheet.height - box.minY + SHEET_MARGIN,
+        })
+      }
+    } else if (view?.kind === 'pcb' && pcb) {
+      const box = boxOnPcb(pcb, selection)
+      if (box) {
+        canvas.current?.focus({
+          minX: box.minX - pcb.view.minX,
+          maxX: box.maxX - pcb.view.minX,
+          minY: pcb.view.maxY - box.maxY,
+          maxY: pcb.view.maxY - box.minY,
+        })
+      }
+    }
+  }, [focus, sheetIndex, pcb, view?.kind])
+
+  const documents = useMemo<{ view: View; name: string; note: string }[]>(
+    () =>
+      project
+        ? [
+            ...project.info.sheets.map((s, index) => ({
+              view: { kind: 'sheet' as const, index },
+              name: s.name,
+              note: s.components ? String(s.components) : '',
+            })),
+            ...project.info.pcbs.flatMap((p, index) => [
+              { view: { kind: 'pcb' as const, index }, name: p.fileName.replace(/\.pcbdoc$/i, ''), note: 'PCB' },
+              { view: { kind: '3d' as const, index }, name: p.fileName.replace(/\.pcbdoc$/i, ''), note: '3D' },
+            ]),
+          ]
+        : [],
+    [project],
+  )
+
+  const show = useCallback((next: View) => {
+    // Choosing a document shows all of it, not the last item that was zoomed to.
+    setFocus(0)
+    setView(next)
+  }, [])
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const control = event.ctrlKey || event.metaKey
+      const typing = event.target instanceof HTMLInputElement && event.target.type !== 'checkbox'
+      const step = (by: number) => {
+        const at = documents.findIndex((d) => d.view.kind === view?.kind && d.view.index === view.index)
+        const next = documents[at + by]
+        if (next) show(next.view)
+      }
+      if (control && event.key.toLowerCase() === 'o') void pick()
+      else if (control && event.key.toLowerCase() === 'f') search.current?.select()
+      else if (event.key === 'F5' || (control && event.key.toLowerCase() === 'r')) {
+        if (project) void open(project.info.path, true)
+      } else if (event.key === 'Escape') setSelection(undefined)
+      else if (event.key === 'PageDown') step(1)
+      else if (event.key === 'PageUp') step(-1)
+      else if (!typing && !control && event.key.toLowerCase() === 'f') canvas.current?.fit()
+      else return
+      event.preventDefault()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [documents, open, pick, project, show, view])
+
+  const key = query.trim().toLowerCase()
+  const listed = useMemo(() => {
+    if (!project) return { components: [], nets: [] }
+    const matches = (fields: string[]) => !key || fields.some((f) => f.toLowerCase().includes(key))
+    return {
+      components: project.components.filter((c) => matches([c.designator, c.value, c.footprint, c.description, c.libReference])),
+      nets: project.nets.filter((n) => matches([n.name, ...n.aliases])),
+    }
+  }, [project, key])
+
+  if (!project) {
+    return (
+      <main className="welcome">
+        <h1>Altium Viewer</h1>
+        <p>Mở file .PrjPcb để xem schematic, PCB và 3D. Có thể kéo thả file vào cửa sổ này.</p>
+        <button type="button" className="primary" onClick={pick} disabled={busy !== ''}>
+          Mở project…
+        </button>
+        {busy && <p role="status">{busy}</p>}
+        {error && (
+          <p role="alert" className="error">
+            {error}
+          </p>
+        )}
+        {recent.length > 0 && (
+          <>
+            <h2>Mở gần đây</h2>
+            <ul>
+              {recent.map((path) => (
+                <li key={path}>
+                  <button type="button" className="row" onClick={() => open(path)}>
+                    <strong>{baseName(path)}</strong>
+                    <small>{path}</small>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </main>
+    )
+  }
+
+  const { info } = project
+  const sheetNames = info.sheets.map((s) => s.name)
+  const isSelected = (kind: Selection['kind'], name: string) => selection?.kind === kind && selection.name === name
+  const loading =
+    busy ||
+    (sheet && !sheetDrawing && 'Đang vẽ sheet…') ||
+    (onBoard && !pcb && !error && 'Đang đọc PCB…') ||
+    (showsPcb && !pcbDrawing && 'Đang vẽ PCB…')
+
+  return (
+    <div className="app">
+      <header>
+        <button type="button" onClick={pick} title="Ctrl+O">
+          Mở…
+        </button>
+        <button type="button" onClick={() => open(info.path, true)} title="Đọc lại file từ đĩa (F5)">
+          Tải lại
+        </button>
+        <h1 title={info.path}>{info.name}</h1>
+        {view?.kind !== '3d' && (
+          <button type="button" onClick={() => canvas.current?.fit()} title="Phím F">
+            Vừa khung
+          </button>
+        )}
+        <button type="button" onClick={() => setConnecting(true)}>
+          Kết nối Claude Code
+        </button>
+      </header>
+
+      <nav>
+        <input
+          ref={search}
+          type="search"
+          placeholder="Tìm linh kiện, net (Ctrl+F)"
+          aria-label="Tìm linh kiện, net"
+          value={query}
+          onChange={(event) => {
+            setQuery(event.target.value)
+            if (event.target.value && tab === 'documents') setTab('components')
+          }}
+        />
+        <div className="tabs" role="tablist">
+          {(
+            [
+              ['documents', 'Tài liệu', documents.length],
+              ['components', 'Linh kiện', listed.components.length],
+              ['nets', 'Net', listed.nets.length],
+            ] as const
+          ).map(([name, label, count]) => (
+            <button type="button" role="tab" key={name} aria-selected={tab === name} onClick={() => setTab(name)}>
+              {label} <small>{count}</small>
+            </button>
+          ))}
+        </div>
+        <ul>
+          {tab === 'documents' &&
+            documents.map((d) => (
+              <li key={`${d.view.kind}${d.view.index}`}>
+                <button
+                  type="button"
+                  className="row"
+                  aria-current={view?.kind === d.view.kind && view.index === d.view.index}
+                  onClick={() => show(d.view)}
+                >
+                  <span>{d.name}</span>
+                  <small>{d.note}</small>
+                </button>
+              </li>
+            ))}
+          {tab === 'components' &&
+            listed.components.map((c) => (
+              <li key={c.designator}>
+                <button
+                  type="button"
+                  className="row"
+                  aria-current={isSelected('component', c.designator)}
+                  onClick={() => go({ kind: 'component', name: c.designator })}
+                >
+                  <strong>{c.designator}</strong>
+                  <span>{c.value}</span>
+                </button>
+              </li>
+            ))}
+          {tab === 'nets' &&
+            listed.nets.map((n, i) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: separate nets may share a name
+              <li key={i}>
+                <button
+                  type="button"
+                  className="row"
+                  aria-current={isSelected('net', n.name)}
+                  onClick={() => go({ kind: 'net', name: n.name })}
+                >
+                  <span>{n.name}</span>
+                  <small>{n.pins.length}</small>
+                </button>
+              </li>
+            ))}
+          {tab !== 'documents' && !listed[tab].length && <li className="empty">Không có kết quả cho “{query}”.</li>}
+        </ul>
+        {info.warnings.length > 0 && (
+          <details className="warnings">
+            <summary>{info.warnings.length} lưu ý khi đọc project</summary>
+            {info.warnings.map((warning) => (
+              <p key={warning}>{warning}</p>
+            ))}
+          </details>
+        )}
+      </nav>
+
+      <main className="stage">
+        {sheet && (
+          <Canvas2d
+            ref={canvas}
+            id={`${info.path}#sheet${sheetIndex}`}
+            size={{ width: sheet.width + 2 * SHEET_MARGIN, height: sheet.height + 2 * SHEET_MARGIN }}
+            svg={sheetDrawing}
+            background="var(--desk)"
+            onPick={(at, tolerance) =>
+              setSelection(
+                pickOnSheet(
+                  { x: at.x - SHEET_MARGIN, y: sheet.height - at.y + SHEET_MARGIN },
+                  tolerance,
+                  sheetIndex,
+                  project.nets,
+                  project.components,
+                ),
+              )
+            }
+          >
+            <g
+              // The overlay is built from numbers only, never from text in the file.
+              // biome-ignore lint/security/noDangerouslySetInnerHtml: see above
+              dangerouslySetInnerHTML={{
+                __html: sheetOverlay(sheet, sheetIndex, component ? { components: [component] } : { nets }),
+              }}
+            />
+          </Canvas2d>
+        )}
+        {view?.kind === 'pcb' && pcb && (
+          <Canvas2d
+            ref={canvas}
+            id={`${pcb.path}${flipped}`}
+            size={{ width: pcb.view.maxX - pcb.view.minX, height: pcb.view.maxY - pcb.view.minY }}
+            svg={pcbDrawing}
+            spotlight={spotlightOptions && spotlight}
+            mirror={flipped}
+            background="#071a16"
+            onPick={(at, tolerance) =>
+              setSelection(pickOnPcb({ x: at.x + pcb.view.minX, y: pcb.view.maxY - at.y }, tolerance, pcb, new Set(layers)))
+            }
+          />
+        )}
+        {view?.kind === '3d' && pcb && (
+          <Board3dView
+            index={view.index}
+            pcb={pcb}
+            selected={selection?.kind === 'component' ? selection.name : undefined}
+            onSelect={(name) => setSelection(name ? { kind: 'component', name } : undefined)}
+          />
+        )}
+        {loading && (
+          <p className="status" role="status">
+            {loading}
+          </p>
+        )}
+        {error && (
+          <p className="status error" role="alert">
+            {error}
+            <button type="button" onClick={() => setError('')}>
+              Ẩn
+            </button>
+          </p>
+        )}
+      </main>
+
+      <aside>
+        {view?.kind === 'pcb' && pcb && (
+          <details className="layers" open={!selection}>
+            <summary>Lớp</summary>
+            <label className="check">
+              <input type="checkbox" checked={flipped} onChange={(event) => setFlipped(event.target.checked)} />
+              Nhìn từ mặt dưới
+            </label>
+            {pcb.layers.map((layer) => (
+              <label className="check" key={layer.id}>
+                <input
+                  type="checkbox"
+                  checked={layers.includes(layer.id)}
+                  onChange={(event) =>
+                    setLayers((old) => (event.target.checked ? [...old, layer.id] : old.filter((id) => id !== layer.id)))
+                  }
+                />
+                {layer.name}
+              </label>
+            ))}
+          </details>
+        )}
+        {component && <ComponentPanel component={component} sheetNames={sheetNames} onGo={go} />}
+        {selection?.kind === 'component' && !component && (
+          <section>
+            <h2>{selection.name}</h2>
+            <p>Linh kiện này chỉ có trên PCB, schematic không có.</p>
+          </section>
+        )}
+        {selection?.kind === 'net' && (
+          <NetPanel
+            name={selection.name}
+            nets={nets}
+            sheetNames={sheetNames}
+            valueOf={(designator) => project.components.find((c) => c.designator === designator)?.value ?? ''}
+            onGo={go}
+            onSheet={(index) => {
+              setView({ kind: 'sheet', index })
+              setFocus((n) => n + 1)
+            }}
+          />
+        )}
+        {!selection && view?.kind !== 'pcb' && (
+          <p className="hint">
+            {view?.kind === '3d'
+              ? 'Bấm vào linh kiện để xem thông tin. Kéo để xoay, chuột phải để dời, lăn để phóng.'
+              : 'Bấm vào dây hoặc linh kiện để xem kết nối. Kéo để dời, lăn để phóng, phím F để vừa khung.'}
+          </p>
+        )}
+      </aside>
+      {connecting && <ConnectDialog project={info.path} onClose={() => setConnecting(false)} />}
+    </div>
+  )
+}
+
+function boxOnPcb(pcb: PcbModel, selection: Selection): Box | undefined {
+  const key = selection.name.toUpperCase()
+  if (selection.kind === 'component') return pcb.components.find((c) => c.designator.toUpperCase() === key)?.box
+  const net = pcb.nets.findIndex((name) => name.toUpperCase() === key)
+  if (net < 0) return undefined
+  return boxOf([
+    ...pcb.pads.filter((p) => p.net === net),
+    ...pcb.vias.filter((v) => v.net === net),
+    ...pcb.tracks.filter((t) => t.net === net).flatMap((t) => [t.from, t.to]),
+  ])
+}
