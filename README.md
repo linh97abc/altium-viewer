@@ -75,3 +75,7 @@ node scripts/mcp-call.mjs Board.PrjPcb get_net '{"net":"GND"}'
 `check-netlist` là cách kiểm tra tốt nhất khi sửa phần dựng netlist: PCB đã đồng bộ với schematic phải khớp 100%.
 
 Phần đọc định dạng Altium dựa trên [altiumts](https://github.com/tscircuit/altiumts) (MIT). Model STEP được chuyển đổi bằng [occt-import-js](https://github.com/kovacsv/occt-import-js) (LGPL-2.1).
+
+## Giấy phép
+
+[MIT](LICENSE). Các thư viện đi kèm giữ giấy phép riêng của chúng.

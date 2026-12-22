@@ -3,6 +3,7 @@ name = "altium-viewer"
 version = "0.1.0"
 description = "Xem project Altium: schematic, PCB, 3D"
 edition = "2021"
+license = "MIT"
 rust-version = "1.80"
 
 [build-dependencies]

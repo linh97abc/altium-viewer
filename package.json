@@ -2,6 +2,7 @@
   "name": "altium-viewer",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "description": "Xem project Altium (schematic, PCB, 3D) và MCP server cho Claude Code",
   "engines": {
