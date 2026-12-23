@@ -35,6 +35,8 @@ interface Props {
 }
 
 const REDRAW_DELAY = 140
+/** Room left beside a picked item when the side panel opens over it. */
+const PICK_MARGIN = 60
 /** Laid over the board so that highlighted items stand out. */
 const DIM = 'rgba(0,0,0,0.62)'
 /** Captures are redrawn from the vectors, so a small area still gives a sharp picture. */
@@ -303,8 +305,18 @@ export function Canvas2d(props: Props) {
           const across = (event.clientX - from.x) / scale
           const start = { x: at.x - (mirror ? -across : across), y: at.y - (event.clientY - from.y) / scale }
           onRegion(boxOf([start, at])!)
-        } else if (event.button === 0) onPick(at, 7 / scale)
-        else if (event.button === 2) onMenu(at, 7 / scale, screen)
+        } else if (event.button === 0) {
+          const area = event.currentTarget
+          const before = area.clientWidth
+          onPick(at, 7 / scale)
+          // Picking may open the side panel: keep what was clicked out from under it.
+          requestAnimationFrame(() => {
+            const hidden = screen.x - (area.clientWidth - PICK_MARGIN)
+            if (area.clientWidth >= before || hidden <= 0) return
+            view.current = { ...view.current, x: view.current.x - hidden }
+            moved()
+          })
+        } else if (event.button === 2) onMenu(at, 7 / scale, screen)
       }}
       onPointerCancel={() => {
         drag.current = undefined

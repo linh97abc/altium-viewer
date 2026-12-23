@@ -397,6 +397,8 @@ export function App() {
   const { info } = project
   const sheetNames = info.sheets.map((s) => s.name)
   const isSelected = (kind: Selection['kind'], name: string) => selection?.kind === kind && selection.name === name
+  /** The board whose layers can be switched; without it the side panel is there only for a selection. */
+  const layersOf = view?.kind === 'pcb' ? pcb : undefined
   const loading =
     busy ||
     (sheet && !sheetDrawing && 'Đang vẽ sheet…') ||
@@ -598,56 +600,51 @@ export function App() {
         )}
       </main>
 
-      <aside>
-        {view?.kind === 'pcb' && pcb && (
-          <details className="layers" open={!selection}>
-            <summary>Lớp</summary>
-            <label className="check">
-              <input type="checkbox" checked={flipped} onChange={(event) => setFlipped(event.target.checked)} />
-              Nhìn từ mặt dưới
-            </label>
-            {pcb.layers.map((layer) => (
-              <label className="check" key={layer.id}>
-                <input
-                  type="checkbox"
-                  checked={layers.includes(layer.id)}
-                  onChange={(event) =>
-                    setLayers((old) => (event.target.checked ? [...old, layer.id] : old.filter((id) => id !== layer.id)))
-                  }
-                />
-                {layer.name}
+      {(selection || layersOf) && (
+        <aside>
+          {layersOf && (
+            <details className="layers" open={!selection}>
+              <summary>Lớp</summary>
+              <label className="check">
+                <input type="checkbox" checked={flipped} onChange={(event) => setFlipped(event.target.checked)} />
+                Nhìn từ mặt dưới
               </label>
-            ))}
-          </details>
-        )}
-        {component && <ComponentPanel component={component} sheetNames={sheetNames} onGo={go} />}
-        {selection?.kind === 'component' && !component && (
-          <section>
-            <h2>{selection.name}</h2>
-            <p>Linh kiện này chỉ có trên PCB, schematic không có.</p>
-          </section>
-        )}
-        {selection?.kind === 'net' && (
-          <NetPanel
-            name={selection.name}
-            nets={nets}
-            sheetNames={sheetNames}
-            valueOf={valueOf}
-            onGo={go}
-            onSheet={(index) => {
-              setView({ kind: 'sheet', index })
-              setFocus((n) => n + 1)
-            }}
-          />
-        )}
-        {!selection && view?.kind !== 'pcb' && (
-          <p className="hint">
-            {view?.kind === '3d'
-              ? 'Bấm vào linh kiện để xem thông tin. Kéo để xoay, chuột phải để dời, lăn để phóng.'
-              : 'Bấm vào dây hoặc linh kiện để xem kết nối. Kéo để dời, lăn để phóng, phím F để vừa khung. Chuột phải để chép chữ, giữ Shift và kéo để chép một vùng thành ảnh.'}
-          </p>
-        )}
-      </aside>
+              {layersOf.layers.map((layer) => (
+                <label className="check" key={layer.id}>
+                  <input
+                    type="checkbox"
+                    checked={layers.includes(layer.id)}
+                    onChange={(event) =>
+                      setLayers((old) => (event.target.checked ? [...old, layer.id] : old.filter((id) => id !== layer.id)))
+                    }
+                  />
+                  {layer.name}
+                </label>
+              ))}
+            </details>
+          )}
+          {component && <ComponentPanel component={component} sheetNames={sheetNames} onGo={go} />}
+          {selection?.kind === 'component' && !component && (
+            <section>
+              <h2>{selection.name}</h2>
+              <p>Linh kiện này chỉ có trên PCB, schematic không có.</p>
+            </section>
+          )}
+          {selection?.kind === 'net' && (
+            <NetPanel
+              name={selection.name}
+              nets={nets}
+              sheetNames={sheetNames}
+              valueOf={valueOf}
+              onGo={go}
+              onSheet={(index) => {
+                setView({ kind: 'sheet', index })
+                setFocus((n) => n + 1)
+              }}
+            />
+          )}
+        </aside>
+      )}
       {menu && <CopyMenu at={menu.at} items={menu.items} onClose={() => setMenu(undefined)} />}
       {connecting && <ConnectDialog project={info.path} onClose={() => setConnecting(false)} />}
     </div>

@@ -175,7 +175,7 @@ button.row[aria-current="true"] {
 
 .app {
   display: grid;
-  grid-template: 44px minmax(0, 1fr) / 270px minmax(0, 1fr) 310px;
+  grid-template: 44px minmax(0, 1fr) / 270px minmax(0, 1fr) auto;
   height: 100vh;
 }
 
@@ -453,6 +453,7 @@ nav li.empty {
 }
 
 aside {
+  width: 310px;
   min-height: 0;
   overflow-y: auto;
   border-left: 1px solid var(--line);
@@ -482,11 +483,6 @@ aside section > p {
 
 aside section > p.lead {
   color: var(--text);
-}
-
-aside .hint {
-  padding: 14px;
-  color: var(--muted);
 }
 
 aside dl {
