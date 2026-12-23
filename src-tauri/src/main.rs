@@ -8,7 +8,7 @@ use tauri::{
     image::Image,
     ipc::{InvokeBody, Request, Response},
     path::BaseDirectory,
-    AppHandle, Manager,
+    AppHandle, Manager, WebviewWindow,
 };
 use tauri_plugin_clipboard_manager::ClipboardExt;
 
@@ -110,6 +110,42 @@ fn use_bundled_fonts(package: &tauri::PackageInfo) {
     }
 }
 
+/// The page draws the title bar, so the window has no decorations. On Wayland that also takes away the shadow and the
+/// edges to resize by. Tauri has put an empty title bar in place there, so decorations can go back on without showing one.
+#[cfg(target_os = "linux")]
+fn restore_window_frame(window: &WebviewWindow) -> tauri::Result<()> {
+    use gtk::prelude::*;
+    let frame = window.gtk_window()?;
+    if !frame.display().backend().is_wayland() {
+        return Ok(());
+    }
+    frame.set_decorated(true);
+    // The page rounds its own corners (see has_round_corners); the shadow must follow, with the same radius.
+    let css = gtk::CssProvider::new();
+    let free = "#viewer:not(.maximized):not(.fullscreen):not(.tiled)";
+    let rule = format!("{free}, {free} decoration {{ border-radius: 12px; }}");
+    if let (Ok(()), Some(screen)) = (css.load_from_data(rule.as_bytes()), GtkWindowExt::screen(&frame)) {
+        gtk::StyleContext::add_provider_for_screen(&screen, &css, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION);
+    }
+    frame.set_widget_name("viewer");
+    AsRef::<tauri::Webview>::as_ref(window).set_background_color(Some(tauri::window::Color(0, 0, 0, 0)))
+}
+
+/// Whether the page has to round its corners: only on Wayland, and not while the window is maximized or tiled.
+/// Windows rounds them itself, and on X11 nothing would draw a matching shadow.
+#[tauri::command]
+fn has_round_corners(window: WebviewWindow) -> bool {
+    #[cfg(target_os = "linux")]
+    if let Ok(frame) = window.gtk_window() {
+        use gtk::{gdk::WindowState, prelude::*};
+        let attached = WindowState::MAXIMIZED | WindowState::FULLSCREEN | WindowState::TILED;
+        return frame.display().backend().is_wayland()
+            && frame.window().is_some_and(|w| !w.state().intersects(attached));
+    }
+    let _ = window;
+    false
+}
+
 fn main() {
     let context = tauri::generate_context!();
     // Before anything else: threads may read the environment later.
@@ -118,12 +154,23 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_dialog::init())
+        .setup(|app| {
+            if let Some(window) = app.get_webview_window("main") {
+                #[cfg(target_os = "linux")]
+                restore_window_frame(&window)?;
+                // Shown only now: an X11 window manager that sees it before its decorations are off may leave it deaf
+                // to clicks.
+                window.show()?;
+            }
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             read_document,
             startup_path,
             mcp_server_path,
             copy_text,
-            copy_image
+            copy_image,
+            has_round_corners
         ])
         .run(context)
         .expect("không khởi động được Altium Viewer");

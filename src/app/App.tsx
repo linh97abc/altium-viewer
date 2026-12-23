@@ -24,6 +24,7 @@ import type { Net } from '../core/netlist.ts'
 import type { Component } from '../core/project.ts'
 import { ComponentPanel, NetPanel } from './Inspector.tsx'
 import { componentAt, netAt, pickOnPcb, pickOnSheet, type Selection } from './pick.ts'
+import { TitleBar } from './TitleBar.tsx'
 
 type View = { kind: 'sheet' | 'pcb' | '3d'; index: number }
 type Tab = 'documents' | 'components' | 'nets'
@@ -359,34 +360,37 @@ export function App() {
 
   if (!project) {
     return (
-      <main className="welcome">
-        <h1>Altium Viewer</h1>
-        <p>Mở file .PrjPcb để xem schematic, PCB và 3D. Có thể kéo thả file vào cửa sổ này.</p>
-        <button type="button" className="primary" onClick={pick} disabled={busy !== ''}>
-          Mở project…
-        </button>
-        {busy && <p role="status">{busy}</p>}
-        {error && (
-          <p role="alert" className="error">
-            {error}
-          </p>
-        )}
-        {recent.length > 0 && (
-          <>
-            <h2>Mở gần đây</h2>
-            <ul>
-              {recent.map((path) => (
-                <li key={path}>
-                  <button type="button" className="row" onClick={() => open(path)}>
-                    <strong>{baseName(path)}</strong>
-                    <small>{path}</small>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </>
-        )}
-      </main>
+      <>
+        <TitleBar />
+        <main className="welcome">
+          <h1>Altium Viewer</h1>
+          <p>Mở file .PrjPcb để xem schematic, PCB và 3D. Có thể kéo thả file vào cửa sổ này.</p>
+          <button type="button" className="primary" onClick={pick} disabled={busy !== ''}>
+            Mở project…
+          </button>
+          {busy && <p role="status">{busy}</p>}
+          {error && (
+            <p role="alert" className="error">
+              {error}
+            </p>
+          )}
+          {recent.length > 0 && (
+            <>
+              <h2>Mở gần đây</h2>
+              <ul>
+                {recent.map((path) => (
+                  <li key={path}>
+                    <button type="button" className="row" onClick={() => open(path)}>
+                      <strong>{baseName(path)}</strong>
+                      <small>{path}</small>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </main>
+      </>
     )
   }
 
@@ -401,7 +405,7 @@ export function App() {
 
   return (
     <div className="app">
-      <header>
+      <TitleBar>
         <button type="button" onClick={pick} title="Ctrl+O">
           Mở…
         </button>
@@ -417,7 +421,7 @@ export function App() {
         <button type="button" onClick={() => setConnecting(true)}>
           Kết nối Claude Code
         </button>
-      </header>
+      </TitleBar>
 
       <nav>
         <input

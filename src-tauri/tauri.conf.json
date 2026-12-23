@@ -11,7 +11,7 @@
   },
   "app": {
     "windows": [
-      { "title": "Altium Viewer", "width": 1440, "height": 900, "minWidth": 820, "minHeight": 520 }
+      { "title": "Altium Viewer", "width": 1440, "height": 900, "minWidth": 820, "minHeight": 520, "decorations": false, "visible": false }
     ],
     "security": {
       "csp": {

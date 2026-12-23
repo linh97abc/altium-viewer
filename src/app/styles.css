@@ -12,11 +12,22 @@
   --danger: light-dark(#a3231f, #ff9a92);
   font: 13px/1.45 system-ui, sans-serif;
   color: var(--text);
-  background: var(--panel);
 }
 
 * {
   box-sizing: border-box;
+}
+
+#root {
+  height: 100vh;
+  overflow: auto;
+  background: var(--panel);
+}
+
+/* Same radius as the shadow of the window, in main.rs */
+.round #root,
+.round dialog::backdrop {
+  border-radius: 12px;
 }
 
 body,
@@ -122,7 +133,7 @@ button.row[aria-current="true"] {
 
 .welcome {
   max-width: 560px;
-  margin: 14vh auto 0;
+  margin: calc(14vh - 44px) auto 0;
   padding: 0 24px;
 }
 
@@ -169,12 +180,67 @@ button.row[aria-current="true"] {
 }
 
 header {
+  position: sticky;
+  top: 0;
   grid-column: 1 / -1;
   display: flex;
   gap: 8px;
   align-items: center;
+  height: 44px;
   padding: 0 10px;
   border-bottom: 1px solid var(--line);
+  background: var(--panel);
+  user-select: none;
+}
+
+/* The welcome screen has only the window buttons up there */
+header:has(+ .welcome) {
+  border-bottom-color: transparent;
+}
+
+.controls {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin-left: auto;
+  padding-left: 8px;
+}
+
+.controls button {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--hover);
+}
+
+.controls button:hover {
+  background: var(--line);
+}
+
+.controls.windows {
+  gap: 0;
+  align-self: stretch;
+  margin-right: -10px;
+}
+
+.controls.windows button {
+  width: 46px;
+  height: 100%;
+  border-radius: 0;
+  background: transparent;
+}
+
+.controls.windows button:hover {
+  background: var(--hover);
+}
+
+.controls.windows button:last-child:hover {
+  background: #c42b1c;
+  color: #fff;
 }
 
 header h1 {

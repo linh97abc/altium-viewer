@@ -61,6 +61,22 @@ export function onFileDrop(handler: (path: string) => void): () => void {
   return () => void stop.then((unlisten) => unlisten())
 }
 
+/** Not seen in the window itself, but in the task bar and the window switcher. */
 export const setTitle = (title: string) => {
   if (isTauri()) void getCurrentWindow().setTitle(title)
+}
+
+export const hasWindowControls = isTauri()
+export const minimizeWindow = () => void getCurrentWindow().minimize()
+export const toggleMaximized = () => void getCurrentWindow().toggleMaximize()
+export const closeWindow = () => void getCurrentWindow().close()
+
+/** Maximizing and tiling are only seen as a change of size. */
+export function onFrameChange(handler: (maximized: boolean, round: boolean) => void): () => void {
+  const current = getCurrentWindow()
+  const report = () =>
+    void Promise.all([current.isMaximized(), invoke<boolean>('has_round_corners')]).then((frame) => handler(...frame))
+  report()
+  const stop = current.onResized(report)
+  return () => void stop.then((unlisten) => unlisten())
 }

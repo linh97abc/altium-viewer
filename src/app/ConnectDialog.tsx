@@ -31,7 +31,16 @@ export function ConnectDialog({ project, onClose }: { project: string | undefine
   const args = project ? [server, project] : [server]
   const config = { mcpServers: { altium: { command: 'node', args } } }
   return (
-    <dialog ref={dialog} onClose={onClose}>
+    <dialog
+      ref={dialog}
+      onClose={onClose}
+      onPointerDown={(event) => {
+        // The title bar is out of reach while the dialog is open, so a click outside must at least close it.
+        const { left, right, top, bottom } = event.currentTarget.getBoundingClientRect()
+        const { clientX: x, clientY: y } = event
+        if (x < left || x > right || y < top || y > bottom) event.currentTarget.close()
+      }}
+    >
       <h2>Kết nối Claude Code</h2>
       <p>
         Claude Code đọc được sheet, linh kiện, net, BOM và hình vẽ của {project ? 'project đang mở' : 'project Altium'}. Chỉ đọc,
