@@ -7,7 +7,7 @@ import { basename } from 'node:path'
 import { AltiumProject } from '../src/core/project.ts'
 
 const [path, flag] = process.argv.slice(2)
-if (!path) throw new Error('Thiếu đường dẫn .PrjPcb')
+if (!path) throw new Error('Give the path of a .PrjPcb')
 const project = await AltiumProject.open(path, async (p) => new Uint8Array(await readFile(p)))
 const info = project.info()
 console.log(

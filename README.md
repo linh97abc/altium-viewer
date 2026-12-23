@@ -1,82 +1,82 @@
 # Altium Viewer
 
-App desktop (Tauri) để xem project Altium mà không cần cài Altium, kèm MCP server để Claude Code đọc cùng project đó. Chỉ đọc: không bao giờ ghi vào file thiết kế.
+A desktop app (Tauri) for viewing Altium projects without Altium installed, plus an MCP server that lets Claude Code read the same projects. It is read-only: it never writes to your design files.
 
-- **Schematic**: xem từng sheet, bấm vào dây hoặc linh kiện để xem kết nối, tìm theo tên, giá trị, footprint.
-- **PCB**: bật/tắt lớp, nhìn từ mặt dưới, làm nổi một net hoặc linh kiện trên nền tối.
-- **3D**: board và model STEP nhúng trong file PCB.
-- **Chép ra ngoài**: tên, giá trị, part number, danh sách chân kèm net (dán thẳng vào bảng tính), chữ trên bản vẽ, hoặc một vùng thành ảnh PNG.
-- **MCP**: 10 công cụ chỉ đọc, chạy độc lập, không cần mở app.
+- **Schematic**: browse the sheets, click a wire or a component to see its connections, search by name, value or footprint.
+- **PCB**: switch layers on and off, view the board from the bottom, highlight a net or a component against a dimmed board.
+- **3D**: the board with the STEP models embedded in the PCB file.
+- **Copy**: names, values, part numbers, pin lists with their nets (ready to paste into a spreadsheet), text on the drawing, or any area as a PNG image.
+- **MCP**: 10 read-only tools that work on their own, without the app running.
 
-## Chạy
+## Getting started
 
-Cần Node.js 22.18 trở lên, Rust, và [các gói hệ thống của Tauri](https://tauri.app/start/prerequisites/).
+You need Node.js 22.18 or later, Rust, and [Tauri's system packages](https://tauri.app/start/prerequisites/).
 
 ```sh
 npm install
-npm run app                                # chạy bản phát triển
-npm run tauri build -- --bundles deb       # bản cài đặt cho Linux (.deb)
-npx tauri build --bundles nsis              # bản cài đặt cho Windows (.exe), chạy trên Windows
+npm run app                                # run the development version
+npm run tauri build -- --bundles deb       # installer for Linux (.deb)
+npx tauri build --bundles nsis             # installer for Windows (.exe), run on Windows
 ```
 
-Bản cài đặt nằm trong `src-tauri/target/release/bundle/`. GitHub Actions cũng dựng sẵn cả hai bản (workflow **Linux** và **Windows**, mục Artifacts). Bản Windows cài cho riêng người dùng, không cần quyền admin. App nhận đường dẫn file làm tham số: `altium-viewer Board.PrjPcb`.
+The installers end up in `src-tauri/target/release/bundle/`. GitHub Actions builds both as well: see the Artifacts of the **Linux** and **Windows** workflows. The Windows installer is per user and needs no administrator rights. The app takes a file path as an argument: `altium-viewer Board.PrjPcb`.
 
-| Phím | Tác dụng |
+| Key | Action |
 |---|---|
-| Ctrl+O | Mở project |
-| Ctrl+F | Tìm linh kiện, net |
-| F5 | Đọc lại file từ đĩa |
-| F | Vừa khung |
-| Page Up / Page Down | Sheet trước / sau |
-| Esc | Bỏ chọn |
-| Ctrl+C | Chép tên net, hoặc tên và giá trị của linh kiện đang chọn |
-| Chuột phải | Menu chép những gì nằm dưới con trỏ (schematic, PCB 2D) |
-| Shift + kéo | Chép vùng được khoanh thành ảnh (schematic, PCB 2D) |
+| Ctrl+O | Open a project |
+| Ctrl+F | Find components and nets |
+| F5 | Read the files from disk again |
+| F | Fit the drawing to the window |
+| Page Up / Page Down | Previous / next document |
+| Esc | Clear the selection |
+| Ctrl+C | Copy the name of the selected net, or the name and value of the selected component |
+| Right click | Menu to copy what is under the pointer (schematic, 2D PCB) |
+| Shift + drag | Copy the marked area as an image (schematic, 2D PCB) |
 
-## Kết nối Claude Code
+## Connecting Claude Code
 
-Trong app, bấm **Kết nối Claude Code** để lấy lệnh có sẵn đường dẫn. Hoặc từ mã nguồn:
+In the app, click **Connect Claude Code** to get the command with the paths filled in. Or, from the source code:
 
 ```sh
 npm run build:mcp
-claude mcp add altium -- node "$PWD/dist-mcp/altium-mcp.mjs" "/đường/dẫn/Board.PrjPcb"
+claude mcp add altium -- node "$PWD/dist-mcp/altium-mcp.mjs" "/path/to/Board.PrjPcb"
 ```
 
-Tham số cuối là project mặc định. Bỏ trống thì server tìm file `.PrjPcb` trong thư mục làm việc; mỗi công cụ cũng nhận `project` riêng. Server tự đọc lại khi file trên đĩa thay đổi.
+The last argument is the default project. Without it, the server looks for a `.PrjPcb` file in the working directory; each tool that reads a project also accepts its own `project`. The server reloads a project when its files change on disk.
 
-| Công cụ | Trả về |
+| Tool | Returns |
 |---|---|
-| `list_projects`, `project_info` | Các project trong thư mục; sheet, PCB, variant, cảnh báo |
-| `search` | Linh kiện và net khớp từ khóa |
-| `get_component` | Thông số, từng chân nối vào net nào và tới đâu |
-| `get_net` | Mọi chân trên một net, qua tất cả các sheet |
-| `get_sheet`, `get_bom` | Nội dung một sheet; BOM theo variant |
-| `view_schematic`, `view_pcb` | Ảnh PNG, phóng vào linh kiện, net hoặc vùng chọn |
-| `pcb_info` | Kích thước, lớp, vị trí linh kiện, net của từng pad |
+| `list_projects`, `project_info` | The projects in a folder; sheets, PCBs, variants, warnings |
+| `search` | Components and nets that match a text |
+| `get_component` | Parameters, and for each pin its net and what it connects to |
+| `get_net` | Every pin on a net, across all sheets |
+| `get_sheet`, `get_bom` | The contents of a sheet; the BOM, optionally for a variant |
+| `view_schematic`, `view_pcb` | A PNG image, zoomed in on a component or net; for schematics also on a region |
+| `pcb_info` | Board size, layers, component placement, the net of each pad |
 
-## Giới hạn
+## Limitations
 
-- Kết nối đi qua **signal harness** chưa được dựng. Sheet lặp lại (**multi-channel**) chỉ hiện một kênh. Gặp hai trường hợp này, app và MCP đều cảnh báo.
-- Không chạy DRC/ERC.
+- Connections that run through a **signal harness** are not resolved. Of a repeated sheet (**multi-channel**), only one channel is shown. The app and the MCP server warn you in both cases.
+- There is no DRC or ERC.
 
-## Mã nguồn
+## Source code
 
-- `src/core`: đọc project, dựng netlist, vẽ. Dùng chung cho app và MCP, không phụ thuộc giao diện.
-- `src/app`: giao diện React. File được phân tích trong worker.
-- `src/mcp`: MCP server (stdio).
-- `src-tauri`: vỏ Tauri. Chỉ cho giao diện đọc `.PrjPcb`, `.SchDoc`, `.PcbDoc`.
+- `src/core`: reads projects, builds the netlist, draws. Shared by the app and the MCP server, independent of the user interface.
+- `src/app`: the React user interface. Files are parsed in a worker.
+- `src/mcp`: the MCP server (stdio).
+- `src-tauri`: the Tauri shell. It only lets the user interface read `.PrjPcb`, `.SchDoc` and `.PcbDoc` files.
 
 ```sh
-npm test                                            # unit test, dùng schematic tự tạo
-node scripts/check-netlist.ts Board.PrjPcb -v       # so netlist với net trên PCB của chính project
-node scripts/check-models.ts Board.PcbDoc           # kiểm tra vị trí model 3D
+npm test                                            # unit tests, on generated schematics
+node scripts/check-netlist.ts Board.PrjPcb -v       # compare the netlist with the nets on the project's own PCB
+node scripts/check-models.ts Board.PcbDoc           # check the placement of the 3D models
 node scripts/mcp-call.mjs Board.PrjPcb get_net '{"net":"GND"}'
 ```
 
-`check-netlist` là cách kiểm tra tốt nhất khi sửa phần dựng netlist: PCB đã đồng bộ với schematic phải khớp 100%.
+`check-netlist` is the best check after changing how the netlist is built: a PCB that is in sync with its schematic must match 100%.
 
-Phần đọc định dạng Altium dựa trên [altiumts](https://github.com/tscircuit/altiumts) (MIT). Model STEP được chuyển đổi bằng [occt-import-js](https://github.com/kovacsv/occt-import-js) (LGPL-2.1). Khi máy không có Arial hoặc Times New Roman, chữ được vẽ bằng [Liberation Sans và Liberation Serif](https://github.com/liberationfonts/liberation-fonts) (OFL-1.1, trong `assets/fonts`). Bản Sans đi kèm mang tên Viewer Sans vì đã sửa chữ `Ệ` nghiêng, xem `scripts/make-sans.py`.
+Reading the Altium formats builds on [altiumts](https://github.com/tscircuit/altiumts) (MIT). STEP models are converted with [occt-import-js](https://github.com/kovacsv/occt-import-js) (LGPL-2.1). On computers without Arial or Times New Roman, text is drawn with [Liberation Sans and Liberation Serif](https://github.com/liberationfonts/liberation-fonts) (OFL-1.1, in `assets/fonts`). The bundled Sans is named Viewer Sans because its italic `Ệ` has been repaired, see `scripts/make-sans.py`.
 
-## Giấy phép
+## License
 
-[MIT](LICENSE). Các thư viện đi kèm giữ giấy phép riêng của chúng.
+[MIT](LICENSE). Bundled libraries keep their own licenses.

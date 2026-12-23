@@ -18,7 +18,7 @@ const loading = occtimportjs({ locateFile: () => wasmUrl })
 async function convert(step: Uint8Array): Promise<StepMesh> {
   const occt = await loading
   const result = occt.ReadStepFile(step, { linearUnit: 'millimeter', angularDeflection: 0.6 })
-  if (!result.success) throw new Error('Không đọc được model STEP')
+  if (!result.success) throw new Error('Could not read the STEP model')
   const vertices = result.meshes.reduce((n, m) => n + m.attributes.position.array.length, 0)
   const indexCount = result.meshes.reduce((n, m) => n + m.index.array.length, 0)
   const mesh: StepMesh = {

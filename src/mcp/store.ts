@@ -21,7 +21,7 @@ async function readIgnoringCase(path: string): Promise<Uint8Array> {
       }
       const entries = await readdir(found).catch(() => [] as string[])
       const match = entries.find((e) => e === part) ?? entries.find((e) => e.toLowerCase() === part.toLowerCase())
-      if (!match) throw new Error(`không tìm thấy file ${path}`)
+      if (!match) throw new Error(`file not found: ${path}`)
       found = join(found, match)
     }
     return readBytes(found)

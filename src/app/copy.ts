@@ -8,11 +8,11 @@ const table = (rows: string[][]) => rows.map((row) => row.map((cell) => cell.rep
 export const componentText = (component: Component) => [component.designator, component.value].filter(Boolean).join(' ')
 
 export const componentPins = (component: Component) =>
-  table([['Chân', 'Tên', 'Net'], ...component.pins.map((pin) => [pin.number, pin.name, pin.net])])
+  table([['Pin', 'Name', 'Net'], ...component.pins.map((pin) => [pin.number, pin.name, pin.net])])
 
 export const netPins = (net: Net, valueOf: (designator: string) => string) =>
   table([
-    ['Chân', 'Tên', 'Giá trị'],
+    ['Pin', 'Name', 'Value'],
     ...net.pins.map((pin) => [`${pin.designator}.${pin.pin}`, pin.pinName, valueOf(pin.designator)]),
   ])
 

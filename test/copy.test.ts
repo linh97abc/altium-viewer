@@ -40,9 +40,9 @@ test('copies names and pin tables from a real drawing', async () => {
   const part = componentAt({ x: 95, y: 100 }, 1, 0, project.components)!
   assert.equal(componentText(part), 'R1 10K')
   assert.equal(part.partNumber, 'RC0603')
-  assert.equal(componentPins(part), 'Chân\tTên\tNet\n1\t1\tNetR1_1\n2\t2\tSDA')
+  assert.equal(componentPins(part), 'Pin\tName\tNet\n1\t1\tNetR1_1\n2\t2\tSDA')
   const net = netAt({ x: 180, y: 100 }, 1, 0, project.nets)!
-  assert.equal(netPins(net, () => '10K'), 'Chân\tTên\tGiá trị\nR1.2\t2\t10K')
+  assert.equal(netPins(net, () => '10K'), 'Pin\tName\tValue\nR1.2\t2\t10K')
   const at = { x: 203 + SHEET_MARGIN, y: project.sheets[0]!.height - 100 + SHEET_MARGIN - 3 }
   assert.equal(textAt(project.sheetSvg(0), at, measure), 'SDA')
 })

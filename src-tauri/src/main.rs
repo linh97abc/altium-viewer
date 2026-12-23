@@ -50,11 +50,11 @@ fn find_ignoring_case(path: &Path) -> io::Result<PathBuf> {
 #[tauri::command(async)]
 fn read_document(path: PathBuf) -> Result<Response, String> {
     let found = find_ignoring_case(&path)
-        .map_err(|_| format!("không tìm thấy file {}", path.display()))?;
+        .map_err(|_| format!("file not found: {}", path.display()))?;
     // Resolve links before the check, so a link cannot lend its name to another file.
     let real = fs::canonicalize(&found).map_err(|e| e.to_string())?;
     if !is_readable(&real) {
-        return Err(format!("{} không phải file Altium", path.display()));
+        return Err(format!("{} is not an Altium file", path.display()));
     }
     fs::read(&real).map(Response::new).map_err(|e| e.to_string())
 }
@@ -88,7 +88,7 @@ fn copy_text(app: AppHandle, text: String) -> Result<(), String> {
 #[tauri::command]
 fn copy_image(app: AppHandle, request: Request<'_>) -> Result<(), String> {
     let InvokeBody::Raw(png) = request.body() else {
-        return Err("thiếu dữ liệu ảnh".into());
+        return Err("the image data is missing".into());
     };
     let image = Image::from_bytes(png).map_err(|e| e.to_string())?;
     app.clipboard().write_image(&image).map_err(|e| e.to_string())
@@ -173,7 +173,7 @@ fn main() {
             has_round_corners
         ])
         .run(context)
-        .expect("không khởi động được Altium Viewer");
+        .expect("could not start Altium Viewer");
 }
 
 #[cfg(test)]

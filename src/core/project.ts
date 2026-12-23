@@ -124,10 +124,10 @@ export class AltiumProject {
         .map(async (sheetPath) => {
           try {
             const { document } = parseAltiumFile(await read(sheetPath))
-            if (!(document instanceof AltiumSchDoc)) throw new Error('không phải schematic')
+            if (!(document instanceof AltiumSchDoc)) throw new Error('not a schematic')
             return { document, sheet: readSheet(document, sheetPath) }
           } catch (error) {
-            warnings.push(`Không đọc được ${baseName(sheetPath)}: ${error instanceof Error ? error.message : error}`)
+            warnings.push(`Could not read ${baseName(sheetPath)}: ${error instanceof Error ? error.message : error}`)
             return undefined
           }
         }),
@@ -176,7 +176,7 @@ export class AltiumProject {
 
   sheetSvg(index: number): string {
     const document = this.documents[index]
-    if (!document) throw new RangeError(`Không có sheet số ${index + 1}`)
+    if (!document) throw new RangeError(`No sheet number ${index + 1}`)
     return correctFontSizes(serializeAltiumSheetToSvg(document, { margin: SHEET_MARGIN, title: this.sheets[index]!.name }))
   }
 
@@ -196,7 +196,7 @@ export class AltiumProject {
     const variant = variantName
       ? this.file?.variants.find((v) => v.name.toLowerCase() === variantName.toLowerCase())
       : undefined
-    if (variantName && !variant) throw new Error(`Không có variant "${variantName}"`)
+    if (variantName && !variant) throw new Error(`No variant "${variantName}"`)
     const skipped = new Set(variant?.notFitted)
     const lines = new Map<string, BomLine>()
     for (const component of this.components) {
@@ -223,13 +223,13 @@ export class AltiumProject {
 
   private loadPcb(index: number) {
     const path = this.pcbPaths[index]
-    if (!path) throw new RangeError('Project không có file PCB này')
+    if (!path) throw new RangeError('This project has no such PCB file')
     let pcb = this.pcbs.get(index)
     if (!pcb) {
       pcb = this.read(path).then((bytes) => {
         const { document } = parseAltiumFile(bytes)
         if (!(document instanceof AltiumBinaryPcbDoc) && !(document instanceof AltiumPcbDoc)) {
-          throw new Error(`${baseName(path)} không phải file PCB`)
+          throw new Error(`${baseName(path)} is not a PCB file`)
         }
         return { doc: document, model: readPcb(document, path) }
       })
@@ -332,10 +332,10 @@ function limitations(sheets: Sheet[]): string[] {
   }
   const repeated = [...uses].filter(([file, count]) => file && count > 1).map(([file]) => file)
   if (repeated.length) {
-    warnings.push(`Thiết kế multi-channel (${repeated.join(', ')}): netlist chỉ thể hiện một kênh cho mỗi sheet lặp lại.`)
+    warnings.push(`Multi-channel design (${repeated.join(', ')}): the netlist covers only one channel of each repeated sheet.`)
   }
   if (sheets.some((sheet) => sheet.hasHarness)) {
-    warnings.push('Có signal harness: kết nối đi qua harness giữa các sheet chưa được dựng.')
+    warnings.push('This project uses signal harnesses: connections that run through a harness between sheets are missing.')
   }
   return warnings
 }

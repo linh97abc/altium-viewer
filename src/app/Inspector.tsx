@@ -1,6 +1,7 @@
 import type { Net } from '../core/netlist.ts'
 import type { Component } from '../core/project.ts'
 import type { Selection } from './pick.ts'
+import { counted } from './words.ts'
 
 const HIDDEN_PARAMETERS = /^(PinUniqueId|Comment)$/i
 
@@ -26,7 +27,7 @@ export function ComponentPanel(props: { component: Component; sheetNames: string
           </div>
         ))}
       </dl>
-      <h3>{component.pins.length} chân</h3>
+      <h3>{counted(component.pins.length, 'pin')}</h3>
       <table>
         <tbody>
           {component.pins.map((pin) => (
@@ -63,7 +64,7 @@ export function NetPanel(props: {
     return (
       <section>
         <h2>{name}</h2>
-        <p>Net này chỉ có trên PCB, schematic không có net cùng tên.</p>
+        <p>This net is only on the PCB. The schematic has no net with this name.</p>
       </section>
     )
   }
@@ -73,7 +74,7 @@ export function NetPanel(props: {
       // biome-ignore lint/suspicious/noArrayIndexKey: separate nets may share a name
       <section key={i}>
         <h2>{net.name}</h2>
-        {aliases.length > 0 && <p>Còn gọi là {aliases.join(', ')}</p>}
+        {aliases.length > 0 && <p>Also named {aliases.join(', ')}</p>}
         <p className="chips">
           {net.geometry.map(({ sheet }) => (
             <button type="button" key={sheet} onClick={() => onSheet(sheet)}>
@@ -81,7 +82,7 @@ export function NetPanel(props: {
             </button>
           ))}
         </p>
-        <h3>{net.pins.length} chân</h3>
+        <h3>{counted(net.pins.length, 'pin')}</h3>
         <table>
           <tbody>
             {net.pins.map((pin) => (

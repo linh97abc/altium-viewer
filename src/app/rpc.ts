@@ -33,7 +33,7 @@ export function connect(port: Port, handlers: Handlers) {
   })
   // A worker that fails to load, or dies, never answers.
   port.addEventListener('error', (event) => {
-    const reason = new Error(event.message || 'Tiến trình nền không khởi động được')
+    const reason = new Error(event.message || 'The background worker could not start')
     for (const call of waiting.values()) call.reject(reason)
     waiting.clear()
   })

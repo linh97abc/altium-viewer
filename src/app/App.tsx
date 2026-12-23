@@ -25,6 +25,7 @@ import type { Component } from '../core/project.ts'
 import { ComponentPanel, NetPanel } from './Inspector.tsx'
 import { componentAt, netAt, pickOnPcb, pickOnSheet, type Selection } from './pick.ts'
 import { TitleBar } from './TitleBar.tsx'
+import { counted } from './words.ts'
 
 type View = { kind: 'sheet' | 'pcb' | '3d'; index: number }
 type Tab = 'documents' | 'components' | 'nets'
@@ -103,7 +104,7 @@ export function App() {
 
   const open = useCallback(async (path: string, keepView = false) => {
     const turn = ++opening.current
-    setBusy(`Đang mở ${baseName(path)}…`)
+    setBusy(`Opening ${baseName(path)}…`)
     setError('')
     try {
       const next = await openProject(path)
@@ -126,7 +127,7 @@ export function App() {
         return list
       })
     } catch (reason) {
-      if (turn === opening.current) setError(`Không mở được ${baseName(path)}: ${messageOf(reason)}`)
+      if (turn === opening.current) setError(`Could not open ${baseName(path)}: ${messageOf(reason)}`)
     } finally {
       if (turn === opening.current) setBusy('')
     }
@@ -237,8 +238,8 @@ export function App() {
 
   const copy = useCallback((what: string, write: () => Promise<void>) => {
     write().then(
-      () => setNotice({ text: `Đã chép ${what}` }),
-      (reason) => setNotice({ text: `Không chép được: ${messageOf(reason)}`, failed: true }),
+      () => setNotice({ text: `Copied ${what}` }),
+      (reason) => setNotice({ text: `Could not copy: ${messageOf(reason)}`, failed: true }),
     )
   }, [])
   const copyWords = useCallback(
@@ -247,9 +248,9 @@ export function App() {
   )
   const copyPicture = useCallback(
     (area?: Box) =>
-      copy(area ? 'ảnh vùng chọn' : 'ảnh bản vẽ', async () => {
+      copy(area ? 'an image of the selected area' : 'an image of the drawing', async () => {
         // Encoding takes about a second; pasting before that would give the old clipboard.
-        setNotice({ text: 'Đang tạo ảnh…' })
+        setNotice({ text: 'Creating the image…' })
         await copyImage(await canvas.current!.capture(area))
       }),
     [copy],
@@ -269,26 +270,26 @@ export function App() {
       }
     }
     if (part) {
-      word('Chép tên linh kiện', part.designator)
-      word('Chép giá trị', part.value)
-      word('Chép part number', part.partNumber)
+      word('Copy designator', part.designator)
+      word('Copy value', part.value)
+      word('Copy part number', part.partNumber)
       items.push({
-        label: 'Chép danh sách chân và net',
-        preview: `${part.designator}, ${part.pins.length} chân`,
-        run: () => copyWords(componentPins(part), `${part.pins.length} chân của ${part.designator}`),
+        label: 'Copy pins and their nets',
+        preview: `${part.designator}, ${counted(part.pins.length, 'pin')}`,
+        run: () => copyWords(componentPins(part), `${counted(part.pins.length, 'pin')} of ${part.designator}`),
       })
     }
     if (net) {
-      word('Chép tên net', net.name)
+      word('Copy net name', net.name)
       items.push({
-        label: 'Chép các chân trên net',
-        preview: `${net.name}, ${net.pins.length} chân`,
-        run: () => copyWords(netPins(net, valueOf), `${net.pins.length} chân trên net ${net.name}`),
+        label: 'Copy pins on this net',
+        preview: `${net.name}, ${counted(net.pins.length, 'pin')}`,
+        run: () => copyWords(netPins(net, valueOf), `${counted(net.pins.length, 'pin')} on net ${net.name}`),
       })
     }
-    if (name) word('Chép tên', name)
-    if (text) word('Chép dòng chữ này', text)
-    items.push({ label: 'Chép cả bản vẽ thành ảnh', run: () => copyPicture() })
+    if (name) word('Copy name', name)
+    if (text) word('Copy this text', text)
+    items.push({ label: 'Copy the whole drawing as an image', run: () => copyPicture() })
     const stage = document.querySelector('.stage')!.getBoundingClientRect()
     setMenu({ at: { x: screen.x + stage.left, y: screen.y + stage.top }, items })
   }
@@ -364,9 +365,9 @@ export function App() {
         <TitleBar />
         <main className="welcome">
           <h1>Altium Viewer</h1>
-          <p>Mở file .PrjPcb để xem schematic, PCB và 3D. Có thể kéo thả file vào cửa sổ này.</p>
+          <p>Open a .PrjPcb file to view its schematics, PCB and 3D board. You can also drop a file on this window.</p>
           <button type="button" className="primary" onClick={pick} disabled={busy !== ''}>
-            Mở project…
+            Open project…
           </button>
           {busy && <p role="status">{busy}</p>}
           {error && (
@@ -376,7 +377,7 @@ export function App() {
           )}
           {recent.length > 0 && (
             <>
-              <h2>Mở gần đây</h2>
+              <h2>Recent</h2>
               <ul>
                 {recent.map((path) => (
                   <li key={path}>
@@ -401,27 +402,27 @@ export function App() {
   const layersOf = view?.kind === 'pcb' ? pcb : undefined
   const loading =
     busy ||
-    (sheet && !sheetDrawing && 'Đang vẽ sheet…') ||
-    (onBoard && !pcb && !error && 'Đang đọc PCB…') ||
-    (showsPcb && !pcbDrawing && 'Đang vẽ PCB…')
+    (sheet && !sheetDrawing && 'Drawing the sheet…') ||
+    (onBoard && !pcb && !error && 'Reading the PCB…') ||
+    (showsPcb && !pcbDrawing && 'Drawing the PCB…')
 
   return (
     <div className="app">
       <TitleBar>
         <button type="button" onClick={pick} title="Ctrl+O">
-          Mở…
+          Open…
         </button>
-        <button type="button" onClick={() => open(info.path, true)} title="Đọc lại file từ đĩa (F5)">
-          Tải lại
+        <button type="button" onClick={() => open(info.path, true)} title="Read the files from disk again (F5)">
+          Reload
         </button>
         <h1 title={info.path}>{info.name}</h1>
         {view?.kind !== '3d' && (
-          <button type="button" onClick={() => canvas.current?.fit()} title="Phím F">
-            Vừa khung
+          <button type="button" onClick={() => canvas.current?.fit()} title="F">
+            Fit
           </button>
         )}
         <button type="button" onClick={() => setConnecting(true)}>
-          Kết nối Claude Code
+          Connect Claude Code
         </button>
       </TitleBar>
 
@@ -429,8 +430,8 @@ export function App() {
         <input
           ref={search}
           type="search"
-          placeholder="Tìm linh kiện, net (Ctrl+F)"
-          aria-label="Tìm linh kiện, net"
+          placeholder="Find components, nets (Ctrl+F)"
+          aria-label="Find components, nets"
           value={query}
           onChange={(event) => {
             setQuery(event.target.value)
@@ -440,9 +441,9 @@ export function App() {
         <div className="tabs" role="tablist">
           {(
             [
-              ['documents', 'Tài liệu', documents.length],
-              ['components', 'Linh kiện', listed.components.length],
-              ['nets', 'Net', listed.nets.length],
+              ['documents', 'Files', documents.length],
+              ['components', 'Components', listed.components.length],
+              ['nets', 'Nets', listed.nets.length],
             ] as const
           ).map(([name, label, count]) => (
             <button type="button" role="tab" key={name} aria-selected={tab === name} onClick={() => setTab(name)}>
@@ -494,11 +495,11 @@ export function App() {
                 </button>
               </li>
             ))}
-          {tab !== 'documents' && !listed[tab].length && <li className="empty">Không có kết quả cho “{query}”.</li>}
+          {tab !== 'documents' && !listed[tab].length && <li className="empty">No results for “{query}”.</li>}
         </ul>
         {info.warnings.length > 0 && (
           <details className="warnings">
-            <summary>{info.warnings.length} lưu ý khi đọc project</summary>
+            <summary>{counted(info.warnings.length, 'warning')} about this project</summary>
             {info.warnings.map((warning) => (
               <p key={warning}>{warning}</p>
             ))}
@@ -594,7 +595,7 @@ export function App() {
           <p className="status error" role="alert">
             {error}
             <button type="button" onClick={() => setError('')}>
-              Ẩn
+              Dismiss
             </button>
           </p>
         )}
@@ -604,10 +605,10 @@ export function App() {
         <aside>
           {layersOf && (
             <details className="layers" open={!selection}>
-              <summary>Lớp</summary>
+              <summary>Layers</summary>
               <label className="check">
                 <input type="checkbox" checked={flipped} onChange={(event) => setFlipped(event.target.checked)} />
-                Nhìn từ mặt dưới
+                View from the bottom
               </label>
               {layersOf.layers.map((layer) => (
                 <label className="check" key={layer.id}>
@@ -627,7 +628,7 @@ export function App() {
           {selection?.kind === 'component' && !component && (
             <section>
               <h2>{selection.name}</h2>
-              <p>Linh kiện này chỉ có trên PCB, schematic không có.</p>
+              <p>This component is only on the PCB, not in the schematic.</p>
             </section>
           )}
           {selection?.kind === 'net' && (

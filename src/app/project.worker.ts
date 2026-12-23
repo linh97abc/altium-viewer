@@ -5,7 +5,7 @@ import { connect } from './rpc.ts'
 
 let current: AltiumProject | undefined
 const project = () => {
-  if (!current) throw new Error('Chưa mở project')
+  if (!current) throw new Error('No project is open')
   return current
 }
 

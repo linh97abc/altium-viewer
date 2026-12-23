@@ -118,6 +118,6 @@ const sameId = (a: string | undefined, b: string) => a?.toUpperCase() === b.toUp
 /** STEP file of an embedded model. */
 export async function modelBytes(doc: PcbDocument, id: string): Promise<Uint8Array> {
   const model = 'embeddedModels' in doc ? doc.embeddedModels.find((m) => sameId(m.record.getDecoded('ID'), id)) : undefined
-  if (!model) throw new Error(`Không có model 3D ${id}`)
+  if (!model) throw new Error(`No 3D model ${id}`)
   return decompressAltiumEmbeddedModel(model.getCompressedBytes())
 }

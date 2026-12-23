@@ -15,7 +15,7 @@ function Copyable({ text }: { text: string }) {
           })
         }
       >
-        {copied ? 'Đã chép' : 'Chép'}
+        {copied ? 'Copied' : 'Copy'}
       </button>
     </div>
   )
@@ -41,18 +41,18 @@ export function ConnectDialog({ project, onClose }: { project: string | undefine
         if (x < left || x > right || y < top || y > bottom) event.currentTarget.close()
       }}
     >
-      <h2>Kết nối Claude Code</h2>
+      <h2>Connect Claude Code</h2>
       <p>
-        Claude Code đọc được sheet, linh kiện, net, BOM và hình vẽ của {project ? 'project đang mở' : 'project Altium'}. Chỉ đọc,
-        không sửa file. Cần có Node.js 20 trở lên.
+        Claude Code can read the sheets, components, nets, BOM and drawings of {project ? 'the open project' : 'Altium projects'}.
+        It never changes your files. Requires Node.js 20 or later.
       </p>
-      <h3>Chạy lệnh này trong terminal</h3>
+      <h3>Run this command in a terminal</h3>
       <Copyable text={`claude mcp add altium -- node ${args.map((a) => `"${a}"`).join(' ')}`} />
-      <h3>Hoặc lưu thành .mcp.json ở thư mục làm việc</h3>
+      <h3>Or save this as .mcp.json in your working folder</h3>
       <Copyable text={JSON.stringify(config, null, 2)} />
       <form method="dialog">
         <button type="submit" className="primary">
-          Đóng
+          Close
         </button>
       </form>
     </dialog>

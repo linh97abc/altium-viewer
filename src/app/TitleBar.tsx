@@ -14,11 +14,11 @@ function WindowControls() {
     [],
   )
   const controls = [
-    { label: 'Thu nhỏ', run: minimizeWindow, icon: 'M1 5.5h8' },
+    { label: 'Minimize', run: minimizeWindow, icon: 'M1 5.5h8' },
     maximized
-      ? { label: 'Khôi phục', run: toggleMaximized, icon: 'M1.5 3.5h5v5h-5zM3.5 3.5v-2h5v5h-2' }
-      : { label: 'Phóng to', run: toggleMaximized, icon: 'M1.5 1.5h7v7h-7z' },
-    { label: 'Đóng', run: closeWindow, icon: 'M1.5 1.5l7 7M8.5 1.5l-7 7' },
+      ? { label: 'Restore', run: toggleMaximized, icon: 'M1.5 3.5h5v5h-5zM3.5 3.5v-2h5v5h-2' }
+      : { label: 'Maximize', run: toggleMaximized, icon: 'M1.5 1.5h7v7h-7z' },
+    { label: 'Close', run: closeWindow, icon: 'M1.5 1.5l7 7M8.5 1.5l-7 7' },
   ]
   return (
     <div className={windows ? 'controls windows' : 'controls'}>

@@ -7,6 +7,7 @@ import type { PcbModel } from '../core/pcb-model.ts'
 import { modelMatrix } from '../core/placement.ts'
 import { loadBoard3d, loadModel, pcbSvg } from './backend.ts'
 import type { StepMesh } from './step.worker.ts'
+import { counted } from './words.ts'
 
 interface Props {
   index: number
@@ -177,7 +178,7 @@ function componentBox(bodies: THREE.Group, component: number): THREE.Box3 | unde
 export function Board3dView({ index, pcb, selected, onSelect }: Props) {
   const frame = useRef<HTMLDivElement>(null)
   const scene = useRef<Scene>(undefined)
-  const [status, setStatus] = useState('Đang dựng board…')
+  const [status, setStatus] = useState('Building the board…')
   const [ready, setReady] = useState(0)
   const select = useRef(onSelect)
   select.current = onSelect
@@ -189,7 +190,7 @@ export function Board3dView({ index, pcb, selected, onSelect }: Props) {
     try {
       renderer = new THREE.WebGLRenderer({ antialias: true })
     } catch {
-      setStatus('Máy này không bật được WebGL nên không xem 3D được.')
+      setStatus('The 3D view needs WebGL, which is not available on this computer.')
       return
     }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
@@ -298,7 +299,7 @@ export function Board3dView({ index, pcb, selected, onSelect }: Props) {
       // The parts used most fill the board soonest.
       const queue = [...byModel].sort((a, b) => b[1].length - a[1].length)
       for (const [id, placed] of queue) {
-        setStatus(`Đang nạp model 3D ${++done}/${queue.length}…`)
+        setStatus(`Loading 3D models ${++done}/${queue.length}…`)
         try {
           const geometry = stepGeometry(await loadModel(index, id))
           if (!live) return geometry.dispose()
@@ -311,16 +312,16 @@ export function Board3dView({ index, pcb, selected, onSelect }: Props) {
           setReady((n) => n + 1)
         } catch (error) {
           if (!live) return
-          console.warn('Model 3D lỗi', id, error)
+          console.warn('Bad 3D model', id, error)
           failed++
           placed.forEach(addSolid)
         }
         render()
       }
-      setStatus(failed ? `${failed} model không đọc được, hiển thị dạng khối.` : '')
+      setStatus(failed ? `Could not read ${counted(failed, '3D model')}; showing plain blocks instead.` : '')
       setReady((n) => n + 1)
     }
-    build().catch((error) => live && setStatus(`Không dựng được 3D: ${error.message}`))
+    build().catch((error) => live && setStatus(`Could not build the 3D view: ${error.message}`))
 
     return () => {
       live = false
@@ -348,13 +349,13 @@ export function Board3dView({ index, pcb, selected, onSelect }: Props) {
     <div className="board3d" ref={frame}>
       <div className="floating">
         <button type="button" onClick={() => scene.current?.look('top')}>
-          Mặt trên
+          Top
         </button>
         <button type="button" onClick={() => scene.current?.look('bottom')}>
-          Mặt dưới
+          Bottom
         </button>
         <button type="button" onClick={() => scene.current?.look('tilt')}>
-          Nghiêng
+          Tilted
         </button>
       </div>
       {status && <p className="status">{status}</p>}

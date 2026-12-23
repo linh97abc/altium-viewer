@@ -62,7 +62,7 @@ function useSvgImage(svg: string | undefined): HTMLImageElement | undefined {
     let live = true
     decodeSvg(svg)
       .then((next) => live && setImage(next))
-      .catch((error) => console.error('Không dựng được bản vẽ', error))
+      .catch((error) => console.error('Could not load the drawing', error))
     return () => {
       live = false
     }
@@ -160,7 +160,7 @@ export function Canvas2d(props: Props) {
   const capture = useCallback(
     async (area?: Box) => {
       const { base: drawing, spotlight: lit } = images.current
-      if (!drawing) throw new Error('bản vẽ chưa dựng xong')
+      if (!drawing) throw new Error('the drawing is not ready yet')
       const box = {
         minX: Math.max(area?.minX ?? 0, 0),
         minY: Math.max(area?.minY ?? 0, 0),
@@ -169,7 +169,7 @@ export function Canvas2d(props: Props) {
       }
       const width = box.maxX - box.minX
       const height = box.maxY - box.minY
-      if (width <= 0 || height <= 0) throw new Error('vùng chọn nằm ngoài bản vẽ')
+      if (width <= 0 || height <= 0) throw new Error('the selected area is outside the drawing')
       const longest = Math.max(width, height)
       const shown = longest * view.current.scale * (window.devicePixelRatio || 1)
       const scale = Math.min(CAPTURE_SIZE.most, Math.max(CAPTURE_SIZE.least, shown)) / longest
@@ -201,7 +201,7 @@ export function Canvas2d(props: Props) {
       }
       if (marked) context.drawImage(marked, 0, 0, size.width, size.height)
       const png = await new Promise<Blob | null>((resolve) => target.toBlob(resolve, 'image/png'))
-      if (!png) throw new Error('không tạo được ảnh')
+      if (!png) throw new Error('the image could not be created')
       return new Uint8Array(await png.arrayBuffer())
     },
     [mirror, size.width, size.height],

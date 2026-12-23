@@ -21,7 +21,7 @@ export interface OpenProject {
 
 async function readDocument(path: string): Promise<Uint8Array> {
   if (isTauri()) return new Uint8Array(await invoke<ArrayBuffer>('read_document', { path }))
-  throw new Error('Chỉ đọc được file khi chạy trong app')
+  throw new Error('files can only be read inside the app')
 }
 
 const call = connect(new ProjectWorker(), { read: readDocument })
@@ -47,7 +47,7 @@ export const copyImage = (png: Uint8Array) => invoke<void>('copy_image', png)
 
 export const pickProject = () =>
   open({
-    title: 'Mở project Altium',
+    title: 'Open Altium project',
     filters: [{ name: 'Altium', extensions: ['PrjPcb', 'PRJPCB', 'PrjPCB', 'prjpcb', 'SchDoc', 'SCHDOC', 'schdoc', 'PcbDoc', 'PCBDOC', 'pcbdoc'] }],
   })
 

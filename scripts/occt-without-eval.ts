@@ -33,7 +33,7 @@ const REPLACEMENTS: [from: RegExp, to: string][] = [
 
 export function occtWithoutEval(code: string): string {
   for (const [from, to] of REPLACEMENTS) {
-    if (!from.test(code)) throw new Error('occt-import-js đã thay đổi: cập nhật scripts/occt-without-eval.ts')
+    if (!from.test(code)) throw new Error('occt-import-js has changed: update scripts/occt-without-eval.ts')
     code = code.replace(from, () => to)
   }
   return code
