@@ -19,7 +19,7 @@ npm run tauri build -- --bundles deb       # installer for Linux (.deb)
 npx tauri build --bundles nsis             # installer for Windows (.exe), run on Windows
 ```
 
-The installers end up in `src-tauri/target/release/bundle/`. GitHub Actions builds both as well: see the Artifacts of the **Linux** and **Windows** workflows. The Windows installer is per user and needs no administrator rights. The app takes a file path as an argument: `altium-viewer Board.PrjPcb`.
+The installers end up in `src-tauri/target/release/bundle/`. GitHub Actions builds both as well: for each release, see [Releases](https://github.com/linh97abc/altium-viewer/releases); for each push to `main`, see the Artifacts of the **Linux** and **Windows** workflows. The Windows installer is per user and needs no administrator rights. The app takes a file path as an argument: `altium-viewer Board.PrjPcb`.
 
 | Key | Action |
 |---|---|
@@ -74,6 +74,13 @@ node scripts/mcp-call.mjs Board.PrjPcb get_net '{"net":"GND"}'
 ```
 
 `check-netlist` is the best check after changing how the netlist is built: a PCB that is in sync with its schematic must match 100%.
+
+To publish a release, raise the version and push its tag. The **Release** workflow then builds and tests both installers and attaches them to a new GitHub release:
+
+```sh
+npm version patch          # or minor, major: changes package.json, commits and tags
+git push --follow-tags
+```
 
 Reading the Altium formats builds on [altiumts](https://github.com/tscircuit/altiumts) (MIT). STEP models are converted with [occt-import-js](https://github.com/kovacsv/occt-import-js) (LGPL-2.1). On computers without Arial or Times New Roman, text is drawn with [Liberation Sans and Liberation Serif](https://github.com/liberationfonts/liberation-fonts) (OFL-1.1, in `assets/fonts`). The bundled Sans is named Viewer Sans because its italic `Ệ` has been repaired, see `scripts/make-sans.py`.
 
