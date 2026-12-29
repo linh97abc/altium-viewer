@@ -1,11 +1,12 @@
 import { AltiumBinaryPcbDoc, AltiumPcbDoc, AltiumSchDoc, parseAltiumFile, serializeAltiumSheetToSvg } from 'altiumts'
 import { correctFontSizes } from './font-size.ts'
 import { type Box, SHEET_MARGIN } from './geometry.ts'
+import { dashLines } from './line-style.ts'
 import { automaticScope, buildNets, type Net, type NetScope } from './netlist.ts'
 import { type PcbDocument, readPcb, renderPcb } from './pcb.ts'
 import type { PcbModel, PcbRenderOptions } from './pcb-model.ts'
 import { type ProjectFile, readProjectFile } from './project-file.ts'
-import { lookupIn, readSheet, resolveTexts, type Sheet, type SheetComponent } from './sheet.ts'
+import { blankEmptyParameters, lookupIn, readSheet, resolveTexts, type Sheet, type SheetComponent } from './sheet.ts'
 
 /** Reads one file; paths are absolute and use the host's separator. */
 export type ReadFile = (path: string) => Promise<Uint8Array>
@@ -135,6 +136,7 @@ export class AltiumProject {
     const sheets = loaded.filter((entry) => entry !== undefined)
     warnings.push(...limitations(sheets.map((s) => s.sheet)))
     sheets.forEach(({ document, sheet }, index) => {
+      blankEmptyParameters(document)
       resolveTexts(document, sheet, {
         ...file?.parameters,
         ProjectName: baseName(path),
@@ -177,7 +179,8 @@ export class AltiumProject {
   sheetSvg(index: number): string {
     const document = this.documents[index]
     if (!document) throw new RangeError(`No sheet number ${index + 1}`)
-    return correctFontSizes(serializeAltiumSheetToSvg(document, { margin: SHEET_MARGIN, title: this.sheets[index]!.name }))
+    const svg = serializeAltiumSheetToSvg(document, { margin: SHEET_MARGIN, title: this.sheets[index]!.name })
+    return correctFontSizes(dashLines(svg, document, SHEET_MARGIN))
   }
 
   component(designator: string): Component | undefined {

@@ -63,6 +63,43 @@ test('whole sheets keep their clips', async () => {
   assert.deepEqual(clips(composeSvg(svg, { longestSide: 1568 })), clips(svg))
 })
 
+/** The dash pattern of each drawn shape of one kind, in order; undefined for a solid one. */
+const dashesOf = (svg: string, kind: number) =>
+  [...svg.matchAll(new RegExp(`<\\w+ data-record="${kind}" [^>]*>`, 'g'))].map(
+    ([shape]) => / stroke-dasharray="([^"]*)"/.exec(shape)?.[1],
+  )
+
+test('lines and rectangles keep their line style', async () => {
+  const builder = sheet()
+  const line = (y: number, extra: Record<string, string | number>) =>
+    builder.add({ RECORD: 6, LineWidth: 1, LocationCount: 2, X1: 100, Y1: y, X2: 300, Y2: y, ...extra })
+  line(100, {})
+  line(120, { LineStyle: 1, LineStyleExt: 1 })
+  line(140, { LineStyle: 2 })
+  line(160, { LineStyleExt: 3 })
+  line(180, { LineWidth: 2, LineStyle: 1 })
+  line(200, { LineStyle: 0 })
+  const box = { RECORD: 14, LineWidth: 1, 'Location.X': 400, 'Location.Y': 100, 'Corner.X': 500 }
+  builder.add({ ...box, 'Corner.Y': 200 })
+  builder.add({ ...box, 'Corner.Y': 300, LineStyleExt: 2 })
+  const svg = (await openFixture({ 'A.SchDoc': builder })).sheetSvg(0)
+  assert.deepEqual(dashesOf(svg, 6), [undefined, '3 1', '1 1', '3 1 1 1', '9 3', undefined])
+  assert.deepEqual(dashesOf(svg, 14), [undefined, '1 1'])
+})
+
+test('a parameter without a value is not drawn as its name', async () => {
+  const builder = sheet().part('R1', { 1: [200, 200] }, { Value: '10K' })
+  const at = { RECORD: 41, OwnerIndex: 1, 'Location.X': 220, 'Location.Y': 220 }
+  builder.add({ ...at, Name: 'Power' })
+  builder.add({ ...at, Name: 'Voltage', ShowName: 'T' })
+  const project = await openFixture({ 'A.SchDoc': builder })
+  const svg = project.sheetSvg(0)
+  assert.match(svg, />10K</)
+  assert.doesNotMatch(svg, />Power</)
+  assert.match(svg, />Voltage</)
+  assert.equal(project.component('R1')?.parameters.Power, '')
+})
+
 test('a renderer failure is an error, not the end of the process', async () => {
   // Makes resvg 2.6.2 panic. If an upgrade renders it, find another way to abort the child.
   const panics =

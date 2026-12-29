@@ -346,6 +346,18 @@ export function readSheet(doc: AltiumSchDoc, path: string): Sheet {
 }
 
 /**
+ * Files leave out the text of an empty parameter. altiumts then draws the parameter's name instead,
+ * on top of its neighbours, while Altium draws nothing unless the name is to be shown.
+ */
+export function blankEmptyParameters(doc: AltiumSchDoc): void {
+  const empty = doc.records.filter(
+    (record) =>
+      record.recordKind === '41' && record.getDecoded('TEXT') === undefined && record.getBoolean('SHOWNAME') !== true,
+  )
+  for (const record of empty) record.set('TEXT', '')
+}
+
+/**
  * Replace `=Param` expressions by their values in the parsed document, so the
  * renderer draws what Altium shows. The document is only ever held in memory.
  */
