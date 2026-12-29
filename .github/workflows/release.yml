@@ -24,8 +24,12 @@ jobs:
     needs: version
     uses: ./.github/workflows/windows.yml
 
+  windows-editor:
+    needs: version
+    uses: ./.github/workflows/windows-editor.yml
+
   publish:
-    needs: [linux, windows]
+    needs: [linux, windows, windows-editor]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:

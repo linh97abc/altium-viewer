@@ -56,7 +56,11 @@ The last argument is the default project. Without it, the server looks for a `.P
 
 ## Editing a schematic
 
-`schematic-editor` is a second MCP server, written in Python on top of [altium-monkey](https://pypi.org/project/altium-monkey/). It is not part of the app or its installers. It takes requests such as "pull PB13 of U6 up to 3V3 through 10k": it copies a 10k resistor that the project already uses, finds room for it, and draws the wire and the power port. You need Python 3.12 or later:
+`schematic-editor` is a second MCP server, written in Python on top of [altium-monkey](https://pypi.org/project/altium-monkey/). It is not part of the app and has an installer of its own. It takes requests such as "pull PB13 of U6 up to 3V3 through 10k": it copies a 10k resistor that the project already uses, finds room for it, and draws the wire and the power port.
+
+**On Windows**, download `altium-schematic-editor_..._x64-setup.exe` from [Releases](https://github.com/linh97abc/altium-viewer/releases) and run it. It needs no administrator rights, no Python and no Node.js. Its last page shows how to connect it to Claude Code or Claude Desktop; **Connect Claude Code** in the app shows that as well once the editor is installed.
+
+**From the source code**, you need Python 3.12 or later:
 
 ```sh
 python3 -m venv schematic-editor/.venv
@@ -107,9 +111,11 @@ The schematic editor has its own tests:
 cd schematic-editor && .venv/bin/python -m unittest discover tests
 ```
 
+The **Windows schematic editor** workflow runs them too, then makes the installer with PyInstaller and Inno Setup (`schematic-editor/installer`) and tries it. The editor has its own version, in `schematic-editor/pyproject.toml`.
+
 `check-netlist` is the best check after changing how the netlist is built: a PCB that is in sync with its schematic must match 100%.
 
-To publish a release, raise the version and push its tag. The **Release** workflow then builds and tests both installers and attaches them to a new GitHub release:
+To publish a release, raise the version and push its tag. The **Release** workflow then builds and tests all installers and attaches them to a new GitHub release:
 
 ```sh
 npm version patch          # or minor, major: changes package.json, commits and tags
@@ -122,4 +128,4 @@ Reading the Altium formats builds on [altiumts](https://github.com/tscircuit/alt
 
 [MIT](LICENSE). Bundled libraries keep their own licenses.
 
-The schematic editor needs altium-monkey, which is licensed under the AGPL-3.0-or-later. It is not bundled: pip downloads it when you install the editor. If you distribute the two together, or let others use them over a network, the terms of the AGPL apply.
+The source of the schematic editor is MIT as well, but it needs altium-monkey, which is licensed under the AGPL-3.0-or-later. Its Windows installer contains both and is therefore distributed as a whole under the AGPL-3.0-or-later. It also installs that licence, the licences of all other parts, and the source.

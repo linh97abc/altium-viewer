@@ -79,6 +79,13 @@ fn mcp_server_path(app: AppHandle) -> Result<PathBuf, String> {
         .map_err(|e| e.to_string())
 }
 
+/// The schematic editor, when its own installer (schematic-editor/installer/setup.iss) has put it on this computer.
+#[tauri::command]
+fn schematic_editor_path(app: AppHandle) -> Option<PathBuf> {
+    let folder = app.path().local_data_dir().ok()?.join("altium-schematic-editor");
+    Some(folder.join("altium-schematic-editor.exe")).filter(|path| path.is_file())
+}
+
 #[tauri::command]
 fn copy_text(app: AppHandle, text: String) -> Result<(), String> {
     app.clipboard().write_text(text).map_err(|e| e.to_string())
@@ -168,6 +175,7 @@ fn main() {
             read_document,
             startup_path,
             mcp_server_path,
+            schematic_editor_path,
             copy_text,
             copy_image,
             has_round_corners

@@ -41,6 +41,7 @@ export async function loadModel(pcb: number, id: string): Promise<StepMesh> {
 
 export const startupPath = () => (isTauri() ? invoke<string | null>('startup_path') : Promise.resolve(null))
 export const mcpServerPath = () => invoke<string>('mcp_server_path')
+export const schematicEditorPath = () => invoke<string | null>('schematic_editor_path')
 
 export const copyText = (text: string) => invoke<void>('copy_text', { text })
 export const copyImage = (png: Uint8Array) => invoke<void>('copy_image', png)

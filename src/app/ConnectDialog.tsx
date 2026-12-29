@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { copyText, mcpServerPath } from './backend.ts'
+import { copyText, mcpServerPath, schematicEditorPath } from './backend.ts'
 
 function Copyable({ text }: { text: string }) {
   const [copied, setCopied] = useState(false)
@@ -24,12 +24,19 @@ function Copyable({ text }: { text: string }) {
 export function ConnectDialog({ project, onClose }: { project: string | undefined; onClose(): void }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [server, setServer] = useState('altium-mcp.mjs')
+  const [editor, setEditor] = useState<string | null>(null)
   useEffect(() => {
     dialog.current?.showModal()
     mcpServerPath().then(setServer, () => {})
+    schematicEditorPath().then(setEditor, () => {})
   }, [])
   const args = project ? [server, project] : [server]
-  const config = { mcpServers: { altium: { command: 'node', args } } }
+  const config = {
+    mcpServers: {
+      altium: { command: 'node', args },
+      ...(editor ? { 'altium-edit': { command: editor, args: project ? [project] : [] } } : {}),
+    },
+  }
   return (
     <dialog
       ref={dialog}
@@ -46,8 +53,15 @@ export function ConnectDialog({ project, onClose }: { project: string | undefine
         Claude Code can read the sheets, components, nets, BOM and drawings of {project ? 'the open project' : 'Altium projects'}.
         It never changes your files. Requires Node.js 20 or later.
       </p>
-      <h3>Run this command in a terminal</h3>
+      {editor && (
+        <p>
+          The schematic editor is installed too. With it, Claude Code can change a copy of a schematic, and write the changes to the original
+          once you agree.
+        </p>
+      )}
+      <h3>{editor ? 'Run these commands in a terminal' : 'Run this command in a terminal'}</h3>
       <Copyable text={`claude mcp add altium -- node ${args.map((a) => `"${a}"`).join(' ')}`} />
+      {editor && <Copyable text={`claude mcp add altium-edit ${[editor, ...(project ? [project] : [])].map((a) => `"${a}"`).join(' ')}`} />}
       <h3>Or save this as .mcp.json in your working folder</h3>
       <Copyable text={JSON.stringify(config, null, 2)} />
       <form method="dialog">

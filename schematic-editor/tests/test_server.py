@@ -2,6 +2,7 @@
 
 import base64
 import json
+import os
 import sys
 import tempfile
 import unittest
@@ -15,7 +16,9 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
     async def test_a_session(self):
         with tempfile.TemporaryDirectory() as folder:
             project = make_project(Path(folder) / "board")
-            command = StdioServerParameters(command=sys.executable, args=["-m", "altium_editor.server", str(project)])
+            # The installed program, to test an installer.
+            program = [exe] if (exe := os.environ.get("ALTIUM_EDITOR_EXE")) else [sys.executable, "-m", "altium_editor.server"]
+            command = StdioServerParameters(command=program[0], args=[*program[1:], str(project)])
             async with Client(stdio_client(command)) as client:
 
                 async def call(name: str, **arguments):
