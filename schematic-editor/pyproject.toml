@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "altium-schematic-editor"
+version = "0.1.0"
+description = "MCP server that edits a copy of an Altium schematic"
+requires-python = ">=3.12"
+license = "MIT"
+dependencies = [
+  # Pinned: the editor relies on how this version places parts and compiles the netlist.
+  "altium-monkey==2026.12.25",
+  "mcp>=2,<3",
+  "numpy",
+  "pillow",
+]
+
+[project.scripts]
+altium-schematic-editor = "altium_editor.server:main"
+
+[tool.setuptools]
+packages = ["altium_editor"]

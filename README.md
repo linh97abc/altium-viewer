@@ -1,6 +1,6 @@
 # Altium Viewer
 
-A desktop app (Tauri) for viewing Altium projects without Altium installed, plus an MCP server that lets Claude Code read the same projects. It is read-only: it never writes to your design files.
+A desktop app (Tauri) for viewing Altium projects without Altium installed, plus an MCP server that lets Claude Code read the same projects. Both are read-only: they never write to your design files. A separate, optional tool lets Claude Code [edit a copy of a schematic](#editing-a-schematic).
 
 - **Schematic**: browse the sheets, click a wire or a component to see its connections, search by name, value or footprint.
 - **PCB**: switch layers on and off, view the board from the bottom, highlight a net or a component against a dimmed board.
@@ -54,6 +54,33 @@ The last argument is the default project. Without it, the server looks for a `.P
 | `view_schematic`, `view_pcb` | A PNG image, zoomed in on a component or net; for schematics also on a region |
 | `pcb_info` | Board size, layers, component placement, the net of each pad |
 
+## Editing a schematic
+
+`schematic-editor` is a second MCP server, written in Python on top of [altium-monkey](https://pypi.org/project/altium-monkey/). It is not part of the app or its installers. It takes requests such as "pull PB13 of U6 up to 3V3 through 10k": it copies a 10k resistor that the project already uses, finds room for it, and draws the wire and the power port. You need Python 3.12 or later:
+
+```sh
+python3 -m venv schematic-editor/.venv
+schematic-editor/.venv/bin/pip install ./schematic-editor
+claude mcp add altium-edit -- "$PWD/schematic-editor/.venv/bin/altium-schematic-editor" "/path/to/Board.PrjPcb"
+```
+
+- All edits go to a copy of the project, by default in a folder next to it with `-edit` added to the name.
+- It compares the netlist before and after every edit. An edit that would connect the wrong pins is refused.
+- **Open the copy in Altium Designer and review it before you use it.** The files have been checked with this app, not with Altium.
+- When you are satisfied, ask Claude to write the changes to the original. It lists what will be replaced and asks first. Only the changed sheets are replaced, including what you changed in the copy yourself, and the former ones are kept in a `-backup-` folder next to the project. It refuses if the original schematic has changed since it was copied. Close the project in Altium before, and open it again after.
+
+| Tool | Does |
+|---|---|
+| `start_edit` | Copies the project, or continues with the copy made earlier |
+| `pull_pin` | Pulls a pin up or down through a new resistor |
+| `add_part`, `add_wire`, `add_net_name` | Copies a part that is in the project; connects two places; adds a power port or net label |
+| `set_parameter`, `remove_part`, `remove_drawing` | Changes a value or another parameter; removes a part, wire or name |
+| `undo`, `changes` | Takes back the last edit; lists all differences from the original |
+| `write_to_original` | Shows what would be replaced in the original, and replaces it once you agree |
+| `find_parts`, `get_part`, `view` | Parts and their positions; pins with their nets; a PNG image |
+
+It does not update the PCB, and it can only add parts that the project already contains. It cannot draw buses or signal harnesses, nor copy a part that is drawn as several gates.
+
 ## Limitations
 
 - Connections that run through a **signal harness** are not resolved. Of a repeated sheet (**multi-channel**), only one channel is shown. The app and the MCP server warn you in both cases.
@@ -64,6 +91,7 @@ The last argument is the default project. Without it, the server looks for a `.P
 - `src/core`: reads projects, builds the netlist, draws. Shared by the app and the MCP server, independent of the user interface.
 - `src/app`: the React user interface. Files are parsed in a worker.
 - `src/mcp`: the MCP server (stdio).
+- `schematic-editor`: the MCP server that edits a copy of a schematic (Python).
 - `src-tauri`: the Tauri shell. It only lets the user interface read `.PrjPcb`, `.SchDoc` and `.PcbDoc` files.
 
 ```sh
@@ -71,6 +99,12 @@ npm test                                            # unit tests, on generated s
 node scripts/check-netlist.ts Board.PrjPcb -v       # compare the netlist with the nets on the project's own PCB
 node scripts/check-models.ts Board.PcbDoc           # check the placement of the 3D models
 node scripts/mcp-call.mjs Board.PrjPcb get_net '{"net":"GND"}'
+```
+
+The schematic editor has its own tests:
+
+```sh
+cd schematic-editor && .venv/bin/python -m unittest discover tests
 ```
 
 `check-netlist` is the best check after changing how the netlist is built: a PCB that is in sync with its schematic must match 100%.
@@ -87,3 +121,5 @@ Reading the Altium formats builds on [altiumts](https://github.com/tscircuit/alt
 ## License
 
 [MIT](LICENSE). Bundled libraries keep their own licenses.
+
+The schematic editor needs altium-monkey, which is licensed under the AGPL-3.0-or-later. It is not bundled: pip downloads it when you install the editor. If you distribute the two together, or let others use them over a network, the terms of the AGPL apply.

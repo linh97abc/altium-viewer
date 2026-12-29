@@ -5,3 +5,7 @@ src-tauri/target/
 src-tauri/gen/
 *.log
 .DS_Store
+__pycache__/
+*.egg-info/
+schematic-editor/.venv/
+schematic-editor/build/
