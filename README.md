@@ -58,7 +58,7 @@ The last argument is the default project. Without it, the server looks for a `.P
 
 `schematic-editor` is a second MCP server, written in Python on top of [altium-monkey](https://pypi.org/project/altium-monkey/). It is not part of the app and has an installer of its own. It takes requests such as "pull PB13 of U6 up to 3V3 through 10k": it copies a 10k resistor that the project already uses, finds room for it, and draws the wire and the power port.
 
-**On Windows**, download `altium-schematic-editor_..._x64-setup.exe` from [Releases](https://github.com/linh97abc/altium-viewer/releases) and run it. It needs no administrator rights, no Python and no Node.js. Its last page shows how to connect it to Claude Code or Claude Desktop; **Connect Claude Code** in the app shows that as well once the editor is installed.
+**On Windows**, download `altium-schematic-editor_..._x64-setup.exe` from [Releases](https://github.com/linh97abc/altium-viewer/releases) and run it. It needs no administrator rights, no Python and no Node.js. It connects itself to Claude Code and Claude Desktop if they are installed; start a new conversation in Claude Code, or quit Claude Desktop completely and open it again. If you install Claude later, choose **Connect Altium Schematic Editor to Claude** in the Start menu.
 
 **From the source code**, you need Python 3.12 or later:
 

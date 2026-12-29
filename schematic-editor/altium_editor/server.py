@@ -17,7 +17,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from pydantic import Field
 
-from . import EditError, edits
+from . import EditError, connect, edits
 from .copy import WorkingCopy
 from .nets import Nets, diff
 from .parts import OUTWARD, designator, find, find_pin, parameters, pins_of
@@ -25,7 +25,7 @@ from .space import picture, sheet_size
 
 server = MCPServer(
     "altium-schematic-editor",
-    version="0.1.0",
+    version="0.1.1",
     log_level="WARNING",
     instructions=(
         "Edits an Altium schematic (.PrjPcb with .SchDoc sheets) without Altium. All edits go to a copy of the project: "
@@ -371,6 +371,8 @@ def write_to_original(
 
 
 def main() -> None:
+    if (code := connect.run(sys.argv[1:])) is not None:
+        sys.exit(code)
     server.run("stdio")
 
 

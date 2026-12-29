@@ -37,7 +37,7 @@ jobs:
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Qp "/DVersion=$version" installer\setup.iss
           if ($LASTEXITCODE) { throw 'the installer could not be made' }
 
-      - name: Install without administrator rights, edit a schematic, and uninstall
+      - name: Install without administrator rights, connect to Claude, edit a schematic, and uninstall
         run: |
           $ErrorActionPreference = 'Stop'
           $setup = Get-Item dist/*-setup.exe
@@ -45,15 +45,29 @@ jobs:
           $manifest = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($setup))
           if (-not $manifest.Contains('level="asInvoker"')) { throw 'the installer asks for more rights' }
 
+          # Claude Code itself, and what Claude Desktop leaves on a computer.
+          npm install --global --silent @anthropic-ai/claude-code
+          $desktop = "$env:APPDATA\Claude\claude_desktop_config.json", "$env:LOCALAPPDATA\Packages\Claude_test\LocalCache\Roaming\Claude\claude_desktop_config.json"
+          foreach ($file in $desktop) {
+            New-Item (Split-Path $file) -ItemType Directory -Force | Out-Null
+            '{"mcpServers":{"other":{"command":"x"}}}' | Set-Content $file
+          }
+          function Servers($file) { ((Get-Content $file -Raw | ConvertFrom-Json).mcpServers.PSObject.Properties.Name | Sort-Object) -join ' ' }
+
           # Twice, the second time over the first as an update does.
           foreach ($round in 1, 2) {
-            $install = Start-Process $setup -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/CURRENTUSER' -Wait -PassThru
+            $install = Start-Process $setup -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/CURRENTUSER', '/LOG=setup.log' -Wait -PassThru
             if ($install.ExitCode) { throw "the installer ended with $($install.ExitCode)" }
           }
           $app = "$env:LOCALAPPDATA\altium-schematic-editor"
           foreach ($file in 'altium-schematic-editor.exe', 'LICENSE.txt', 'ABOUT.txt', 'source\schematic-editor\pyproject.toml') {
             if (-not (Test-Path "$app\$file")) { throw "$file is not in $app" }
           }
+
+          Select-String 'Claude (Code|Desktop):' setup.log | ForEach-Object Line
+          foreach ($file in $desktop) { if ((Servers $file) -ne 'altium-edit other') { throw "not connected in $file" } }
+          $registered = (Get-Content "$HOME\.claude.json" -Raw | ConvertFrom-Json).mcpServers.'altium-edit'.command
+          if ($registered -ne "$app\altium-schematic-editor.exe") { throw "Claude Code would start '$registered'" }
 
           $env:ALTIUM_EDITOR_EXE = "$app\altium-schematic-editor.exe"
           python -m unittest discover tests -p test_server.py
@@ -63,6 +77,8 @@ jobs:
           # The uninstaller goes on in a process of its own.
           foreach ($second in 1..30) { if (Test-Path $app) { Start-Sleep 1 } }
           if (Test-Path $app) { throw "$app is still there" }
+          foreach ($file in $desktop) { if ((Servers $file) -ne 'other') { throw "still connected in $file" } }
+          if (Servers "$HOME\.claude.json") { throw 'still connected to Claude Code' }
 
       - uses: actions/upload-artifact@v7
         with:

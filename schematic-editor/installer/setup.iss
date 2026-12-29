@@ -35,34 +35,82 @@ Type: filesandordirs; Name: "{app}\source"
 [Files]
 Source: "..\dist\{#Name}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
+[Tasks]
+Name: connect; Description: "Connect it to Claude Code and Claude Desktop"
+
+[Icons]
+; For a Claude that is installed later.
+Name: "{autoprograms}\Connect Altium Schematic Editor to Claude"; Filename: "{app}\{#Name}.exe"; Parameters: "--connect --wait"
+
+[UninstallRun]
+Filename: "{app}\{#Name}.exe"; Parameters: "--disconnect"; Flags: runhidden; RunOnceId: "disconnect"
+
 [Code]
 var
-  Connect: TOutputMsgMemoWizardPage;
+  Page: TOutputMsgMemoWizardPage;
 
 procedure InitializeWizard;
 begin
-  Connect := CreateOutputMsgMemoPage(wpInstalling, 'Connect Claude',
-    'The editor has no window of its own: you tell Claude what to change.',
-    'Do one of these once, then start a new conversation. You can select and copy the text.', '');
+  Page := CreateOutputMsgMemoPage(wpInstalling, 'How to use it',
+    'The editor has no window of its own: you tell Claude what to change.', '', '');
+end;
+
+{ What the editor says about connecting to Claude. False when nothing got connected. }
+function Connect(const Exe: String; var Report: String): Boolean;
+var
+  Output: TExecOutput;
+  Code, I: Integer;
+begin
+  Result := False;
+  Report := '';
+  try
+    if ExecAndCaptureOutput(Exe, '--connect', '', SW_HIDE, ewWaitUntilTerminated, Code, Output) then
+    begin
+      for I := 0 to GetArrayLength(Output.StdOut) - 1 do
+        Report := Report + Output.StdOut[I] + #13#10;
+      Result := Code = 0;
+    end;
+  except
+    Log(GetExceptionMessage);
+  end;
+end;
+
+function ByHand(const Exe: String): String;
+var
+  Escaped: String;
+begin
+  Escaped := Exe;
+  StringChangeEx(Escaped, '\', '\\', True);
+  Result :=
+    'It is not connected to Claude yet. Install Claude Desktop or Claude Code, open it once, and then choose' + #13#10 +
+    '"Connect Altium Schematic Editor to Claude" in the Start menu.' + #13#10#13#10 +
+    'Or do it by hand. For Claude Code, run this in a terminal:' + #13#10#13#10 +
+    'claude mcp add -s user altium-edit "' + Exe + '"' + #13#10#13#10 +
+    'For other programs that use MCP servers:' + #13#10#13#10 +
+    '{ "mcpServers": { "altium-edit": { "command": "' + Escaped + '" } } }' + #13#10;
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
 var
-  Exe, Escaped: String;
+  Exe, Report: String;
+  Connected: Boolean;
 begin
   if CurStep <> ssPostInstall then
     Exit;
   Exe := ExpandConstant('{app}\{#Name}.exe');
-  Escaped := Exe;
-  StringChangeEx(Escaped, '\', '\\', True);
-  Connect.RichEditViewer.Lines.Text :=
-    'CLAUDE CODE' + #13#10 +
-    'Run this command in a terminal:' + #13#10#13#10 +
-    'claude mcp add -s user altium-edit "' + Exe + '"' + #13#10#13#10#13#10 +
-    'CLAUDE DESKTOP' + #13#10 +
-    'Open Settings > Developer > Edit Config. If the file is empty, put this in it, then restart Claude:' + #13#10#13#10 +
-    '{ "mcpServers": { "altium-edit": { "command": "' + Escaped + '" } } }' + #13#10#13#10#13#10 +
-    'THEN ASK, FOR EXAMPLE' + #13#10 +
+  Connected := False;
+  if WizardIsTaskSelected('connect') then
+  begin
+    WizardForm.StatusLabel.Caption := 'Connecting to Claude...';
+    Connected := Connect(Exe, Report);
+    if Report <> '' then
+      Report := Report + #13#10;
+  end;
+  if not Connected then
+    Report := Report + ByHand(Exe) + #13#10;
+  Page.RichEditViewer.Lines.Text := Report +
+    'THEN ASK CLAUDE, FOR EXAMPLE' + #13#10#13#10 +
     'Use altium-edit to open C:\Boards\Main.PrjPcb and pull PB13 of U6 up to 3V3 through 10k' + #13#10#13#10 +
     'Edits go to a copy of the project. Review it in Altium Designer before you let Claude write to the original.';
+  Log(Page.RichEditViewer.Lines.Text);
 end;
