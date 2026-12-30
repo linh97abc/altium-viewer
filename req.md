@@ -18,6 +18,9 @@ MCP server for reading, diffing and rendering Altium Designer files
 https://github.com/wjakiela/altium-monkey-mcp
 Read-only MCP server for Altium Designer projects (schematic, BOM, PCB, rendering) – no Altium required
 
+https://github.com/embedded-society/altium-designer-mcp
+MCP server for AI-assisted Altium Designer component library management (.PcbLib, .SchLib)
+
 
 # Req
 Viết 1 app tauri hỗ trỡ view schematic của project Altium (có thể thêm tính năng xem PCB và 3D), hỗ trợ MCP cho claude code xem project Altium.
