@@ -6,6 +6,8 @@ import hashlib
 import json
 import os
 import shutil
+import warnings
+from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -15,6 +17,8 @@ from altium_monkey import AltiumSchDoc
 from altium_monkey.altium_prjpcb import AltiumPrjPcb
 
 from . import EditError
+from .board import Board, Problem, compare, problems
+from .board_edits import BoardChange
 from .nets import Net, Nets, diff
 
 MARKER = ".altium-edit"
@@ -96,6 +100,8 @@ class WorkingCopy:
         self._docs: dict[str, tuple[tuple[int, int], AltiumSchDoc]] = {}
         # By the contents of the files, so that an undone edit does not cost another compilation.
         self._nets: dict[tuple[str, ...], Nets] = {}
+        self._boards: dict[Path, tuple[tuple[int, int], Board]] = {}
+        self._problems: dict[str, list[Problem]] = {}
 
     @classmethod
     def start(cls, project: str | Path, output: str | Path | None = None) -> tuple[WorkingCopy, list[str]]:
@@ -143,19 +149,20 @@ class WorkingCopy:
         return [name for name, digest in files if not (folder / name).is_file() or _digest(folder / name) != digest]
 
     def _changed_files(self) -> tuple[list[str], list[str]]:
-        """The sheets of the copy that differ from the original as it was copied, and the other files that do."""
+        """The sheets and boards of the copy that differ from the original as it was copied, and the other files that do."""
         files = self._state["files"].items()
         changed = [name for name, digest in files if (self.folder / name).is_file() and _digest(self.folder / name) != digest]
-        sheets = [name for name in changed if name.lower().endswith(".schdoc")]
+        sheets = [name for name in changed if name.lower().endswith((".schdoc", ".pcbdoc"))]
         return sheets, [name for name in changed if name not in sheets]
 
     def plan_write_back(self) -> dict:
         """What write_back would do. Its code stands for exactly these files with exactly these contents."""
         sheets, others = self._changed_files()
         if not sheets:
-            raise EditError("The sheets of the copy are the same as the original, there is nothing to write.")
-        # The PCB may have changed: it is not touched, and the schematic does not depend on it.
-        if stale := [name for name in self.changed_sources() if name.lower().endswith((".schdoc", ".prjpcb"))]:
+            raise EditError("The sheets and boards of the copy are the same as the original, there is nothing to write.")
+        # A board that the copy did not change is not touched, and the schematic does not depend on it.
+        sources = self.changed_sources()
+        if stale := [name for name in sources if name.lower().endswith((".schdoc", ".prjpcb")) or name in sheets]:
             raise EditError(
                 f"The original has changed since it was copied: {', '.join(stale)}. Writing the copy over it could undo that work. "
                 "Call start_edit with another output_dir to copy the project as it is now, and repeat the edits there."
@@ -164,11 +171,11 @@ class WorkingCopy:
         if locked := [name for name in sheets if not os.access(originals / name, os.W_OK)]:
             raise EditError(f"The original is write-protected: {', '.join(locked)}")
         contents = "".join(_digest(folder / name) for name in sheets for folder in (self.folder, originals))
-        plan = {"sheets": sheets, "code": hashlib.sha256(contents.encode()).hexdigest()[:8]}
+        plan = {"files": sheets, "code": hashlib.sha256(contents.encode()).hexdigest()[:8]}
         return {**plan, "not_written": others} if others else plan
 
     def write_back(self, code: str) -> tuple[list[str], Path]:
-        """Replace the changed sheets of the original. Returns them, and the folder that keeps the former ones."""
+        """Replace the changed sheets and boards of the original. Returns them, and the folder that keeps the former ones."""
         plan = self.plan_write_back()
         if code != plan["code"]:
             raise EditError("The copy or the original is not what it was when this code was given. Show the user the changes again.")
@@ -177,27 +184,76 @@ class WorkingCopy:
         # Next to the project and not inside the copy, which people delete once they are done with it.
         name = f"{originals.name}-backup-{datetime.now():%Y%m%d-%H%M%S}"
         backup = next(p for i in range(1000) if not (p := originals.with_name(f"{name}-{i}" if i else name)).exists())
-        for sheet in plan["sheets"]:
+        for sheet in plan["files"]:
             (backup / sheet).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(originals / sheet, backup / sheet)
         try:
-            for sheet in plan["sheets"]:
+            for sheet in plan["files"]:
                 _replace(self.folder / sheet, originals / sheet)
             if sorted(map(_plain, Nets.read(self.source).nets)) != sorted(map(_plain, wanted.nets)):
                 raise EditError("The original does not have the nets of the copy; the project file may differ.")
         except BaseException as error:
-            for sheet in plan["sheets"]:
+            for sheet in plan["files"]:
                 if _digest(originals / sheet) != _digest(backup / sheet):
                     _replace(backup / sheet, originals / sheet)
             shutil.rmtree(backup)
             if isinstance(error, (EditError, OSError)):
                 raise EditError(f"The original was left as it was: {error}") from error
             raise
-        self._state["files"].update({sheet: _digest(originals / sheet) for sheet in plan["sheets"]})
+        self._state["files"].update({sheet: _digest(originals / sheet) for sheet in plan["files"]})
         for step in self.steps:
             step["written"] = True
         self._save_state()
-        return plan["sheets"], backup
+        return plan["files"], backup
+
+    def _listed(self, suffix: str) -> list[Path]:
+        """The files of one kind that the project lists and the copy holds."""
+        names = [str(document["path"]).replace("\\", "/") for document in AltiumPrjPcb(self.project).documents]
+        paths = [Path(os.path.normpath(self.folder / name)) for name in names if name.lower().endswith(suffix)]
+        return [path for path in paths if path.is_file() and path.is_relative_to(self.folder)]
+
+    def libraries(self) -> list[Path]:
+        return self._listed(".pcblib")
+
+    def board_file(self, name: str | None = None) -> Path:
+        files = self._listed(".pcbdoc")
+        names = [file.relative_to(self.folder).as_posix() for file in files]
+        if not files:
+            raise EditError("The project has no board (.PcbDoc) in its folder.")
+        if name is None:
+            if len(files) > 1:
+                raise EditError(f"The project has several boards, say which: {', '.join(names)}")
+            return files[0]
+        key = name.strip().casefold().removesuffix(".pcbdoc")
+        for file, listed in zip(files, names, strict=True):
+            if key in (listed.casefold().removesuffix(".pcbdoc"), file.stem.casefold()):
+                return file
+        raise EditError(f'No board "{name}". Boards: {", ".join(names)}')
+
+    def board(self, name: str | None = None) -> Board:
+        """A board to read. It is read again when its file has changed."""
+        return self._board(self.board_file(name))
+
+    def _board(self, file: Path) -> Board:
+        stat = file.stat()
+        stamp = (stat.st_mtime_ns, stat.st_size)
+        cached = self._boards.get(file)
+        if not cached or cached[0] != stamp:
+            self._boards.clear()
+            cached = (stamp, Board(file))
+            self._boards[file] = cached
+        return cached[1]
+
+    def problems(self, file: Path) -> list[Problem]:
+        """What the design rules say about a board, kept by its contents so that undoing costs no second check."""
+        key = _digest(file)
+        found = self._problems.pop(key, None)
+        if found is None:
+            found = problems(self._board(file))
+        self._problems[key] = found
+        while len(self._problems) > 4:
+            del self._problems[next(iter(self._problems))]
+        return found
 
     def _sheets(self) -> list[Path]:
         return AltiumPrjPcb(self.project).get_reachable_schdoc_paths()
@@ -278,6 +334,49 @@ class WorkingCopy:
             result["notes"] = change.notes
         return result
 
+    def apply_board(self, edit: Callable[[Board], BoardChange], name: str | None = None) -> dict:
+        """Make an edit of a board, save it, and take it back if it shorts two nets."""
+        file = self.board_file(name)
+        try:
+            before = self.problems(file)
+            unchecked = None
+        except Exception as error:  # The check is the library's, and a board it cannot read must stay editable.
+            before, unchecked = [], f"{type(error).__name__}: {error}"
+        # Read anew, so that an edit that fails halfway leaves nothing behind in memory.
+        board = Board(file)
+        change = edit(board)
+        step = self.folder / MARKER / f"{len(self.steps) + 1:04}"
+        shutil.rmtree(step, ignore_errors=True)
+        kept = step / file.relative_to(self.folder)
+        kept.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(file, kept)
+        try:
+            fresh = step / "new" / file.name
+            fresh.parent.mkdir(exist_ok=True)
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                board.doc.save(fresh)
+            os.replace(fresh, file)
+            after = [] if unchecked else self.problems(file)
+            shorts = [problem.text for problem in (Counter(after) - Counter(before)).elements() if problem.kind == "short"]
+            if shorts and not change.shorts_allowed:
+                more = f" and {len(shorts) - 5} more" if len(shorts) > 5 else ""
+                raise EditError(f"Nothing was changed: it would make a short circuit. {'; '.join(shorts[:5])}{more}")
+        except BaseException:
+            self._restore(step)
+            raise
+        shutil.rmtree(step / "new", ignore_errors=True)
+        self.steps.append({"summary": change.summary, "files": {file.relative_to(self.folder).as_posix(): _digest(file)}})
+        self._save_state()
+        if unchecked:
+            check: object = f"The board could not be checked ({unchecked}). Run the design rule check in Altium."
+        else:
+            check = compare(before, after) or "no new problems"
+        result = {"done": change.summary, **change.details, "board_check": check}
+        if change.notes:
+            result["notes"] = change.notes
+        return result
+
     def undo(self) -> str:
         if not self.steps:
             raise EditError("There is nothing to undo.")
@@ -296,6 +395,7 @@ class WorkingCopy:
             os.replace(kept, self.folder / kept.relative_to(step))
         shutil.rmtree(step, ignore_errors=True)
         self._docs.clear()
+        self._boards.clear()
 
     def _save_state(self) -> None:
         fresh = self._state_file.with_suffix(".new")

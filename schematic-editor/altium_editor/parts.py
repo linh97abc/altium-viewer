@@ -39,13 +39,18 @@ def parameters(part) -> dict[str, object]:
     return {child.name: child for child in part.children if _is(child, "AltiumSchParameter")}
 
 
-def value_of(part) -> str:
+def comment_of(part) -> str:
     found = {name.casefold(): record.text for name, record in parameters(part).items()}
     comment = found.get("comment", "")
     # A comment such as "=Value" shows another parameter.
     if comment.startswith("="):
         comment = found.get(comment[1:].strip().casefold(), "")
-    return found.get("value") or comment
+    return comment
+
+
+def value_of(part) -> str:
+    value = next((record.text for name, record in parameters(part).items() if name.casefold() == "value"), "")
+    return value or comment_of(part)
 
 
 def footprint_of(part) -> str:

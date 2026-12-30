@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "altium-schematic-editor"
 version = "0.1.2"
-description = "MCP server that edits a copy of an Altium schematic"
+description = "MCP server that edits a copy of an Altium schematic and its PCB"
 requires-python = ">=3.12"
 license = "MIT"
 dependencies = [
@@ -14,6 +14,8 @@ dependencies = [
   "mcp>=2,<3",
   "numpy",
   "pillow",
+  # Draws the board. altium-monkey needs it as well.
+  "skia-python",
 ]
 
 [project.scripts]

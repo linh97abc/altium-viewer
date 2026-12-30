@@ -102,7 +102,7 @@ class WriteBackTest(EditTest):
         copy = self.start()
         self.pull("U1", "PA0", "3V3", "10k")
         plan = copy.plan_write_back()
-        self.assertEqual(plan["sheets"], ["Main.SchDoc"])
+        self.assertEqual(plan["files"], ["Main.SchDoc"])
         self.assertEqual(contents(self.folder), self.original)
         _, backup = copy.write_back(plan["code"])
         self.assertEqual(contents(self.folder), contents(copy.folder))
@@ -145,7 +145,7 @@ class WriteBackTest(EditTest):
         self.pull("U1", "PA0", "3V3", "10k")
         copy.apply(lambda docs: edits.set_parameter(docs, "R12", "Value", "1k"))
         plan = copy.plan_write_back()
-        self.assertEqual(len(plan["sheets"]), 2)
+        self.assertEqual(len(plan["files"]), 2)
         real, calls = os.replace, []
 
         def fails_on_the_second_sheet(source, target):

@@ -8,7 +8,8 @@ analysis = Analysis(
     datas=collect_data_files("altium_monkey") + copy_metadata("mcp"),
     # altium-monkey loads many of its modules by name.
     hiddenimports=collect_submodules("altium_monkey"),
-    # geometer only serves 3D models of a PCB. It is large and never loaded here.
+    # geometer only measures the STEP file of a 3D model that is new to a PCB. It is large and never loaded here:
+    # the editor places footprints with the models that the board or a library of the project already has.
     excludes=["geometer", "tkinter", "pip", "setuptools"],
 )
 exe = EXE(

@@ -1,6 +1,6 @@
 # Altium Viewer
 
-A desktop app (Tauri) for viewing Altium projects without Altium installed, plus an MCP server that lets Claude Code, or Gemini in Google Antigravity, read the same projects. Both are read-only: they never write to your design files. A separate, optional tool lets them [edit a copy of a schematic](#editing-a-schematic).
+A desktop app (Tauri) for viewing Altium projects without Altium installed, plus an MCP server that lets Claude Code, or Gemini in Google Antigravity, read the same projects. Both are read-only: they never write to your design files. A separate, optional tool lets them [edit a copy of a schematic and its PCB](#editing-a-schematic-and-its-pcb).
 
 - **Schematic**: browse the sheets, click a wire or a component to see its connections, search by name, value or footprint.
 - **PCB**: switch layers on and off, view the board from the bottom, highlight a net or a component against a dimmed board.
@@ -68,9 +68,9 @@ In the app, click **Connect Gemini** to get the configuration with the paths fil
 
 Then close Antigravity completely and open it again. The tools are the same as above.
 
-## Editing a schematic
+## Editing a schematic and its PCB
 
-`schematic-editor` is a second MCP server, written in Python on top of [altium-monkey](https://pypi.org/project/altium-monkey/). It is not part of the app and has an installer of its own. It takes requests such as "pull PB13 of U6 up to 3V3 through 10k": it copies a 10k resistor that the project already uses, finds room for it, and draws the wire and the power port.
+`schematic-editor` is a second MCP server, written in Python on top of [altium-monkey](https://pypi.org/project/altium-monkey/). It is not part of the app and has an installer of its own. It takes requests such as "pull PB13 of U6 up to 3V3 through 10k": it copies a 10k resistor that the project already uses, finds room for it, and draws the wire and the power port. On the PCB it moves footprints, routes tracks and vias by hand, edits texts, and brings new parts and nets over from the schematic.
 
 **On Windows**, download `altium-schematic-editor_..._x64-setup.exe` from [Releases](https://github.com/linh97abc/altium-viewer/releases) and run it. It needs no administrator rights, no Python and no Node.js. It connects itself to Claude Code, Claude Desktop and Antigravity (Gemini) if they are installed; start a new conversation in Claude Code, or quit Claude Desktop or Antigravity completely and open it again. If you install one of them later, choose **Connect Altium Schematic Editor to Claude or Gemini** in the Start menu.
 
@@ -84,8 +84,9 @@ claude mcp add altium-edit -- "$PWD/schematic-editor/.venv/bin/altium-schematic-
 
 - All edits go to a copy of the project, by default in a folder next to it with `-edit` added to the name.
 - It compares the netlist before and after every edit. An edit that would connect the wrong pins is refused.
+- On the PCB it checks short circuits, clearances and unrouted connections before and after every edit, and says what is new and what is solved. An edit that would short two nets is refused.
 - **Open the copy in Altium Designer and review it before you use it.** The files have been checked with this app, not with Altium.
-- When you are satisfied, ask Claude or Gemini to write the changes to the original. It lists what will be replaced and asks first. Only the changed sheets are replaced, including what you changed in the copy yourself, and the former ones are kept in a `-backup-` folder next to the project. It refuses if the original schematic has changed since it was copied. Close the project in Altium before, and open it again after.
+- When you are satisfied, ask Claude or Gemini to write the changes to the original. It lists what will be replaced and asks first. Only the changed sheets and boards are replaced, including what you changed in the copy yourself, and the former ones are kept in a `-backup-` folder next to the project. It refuses if the original schematic or board has changed since it was copied. Close the project in Altium before, and open it again after.
 
 | Tool | Does |
 |---|---|
@@ -97,7 +98,25 @@ claude mcp add altium-edit -- "$PWD/schematic-editor/.venv/bin/altium-schematic-
 | `write_to_original` | Shows what would be replaced in the original, and replaces it once you agree |
 | `find_parts`, `get_part`, `view` | Parts and their positions; pins with their nets; a PNG image |
 
-It does not update the PCB, and it can only add parts that the project already contains. It cannot draw buses or signal harnesses, nor copy a part that is drawn as several gates.
+It can only add parts that the project already contains. It cannot draw buses or signal harnesses, nor copy a part that is drawn as several gates.
+
+For the PCB, with places in mm from the lower left corner of the board, seen from the top:
+
+| Tool | Does |
+|---|---|
+| `board_info`, `find_footprints`, `get_footprint`, `get_board_net` | Size, layers and problems; footprints and their places; pads with their nets; what a net connects and what is still unrouted |
+| `check_board`, `view_board` | Short circuits, clearances and unrouted connections; a PNG image with a grid in mm |
+| `move_footprint` | Moves, turns or flips a footprint, with its pads, silkscreen and 3D model |
+| `add_track`, `add_via`, `remove_copper`, `set_track_width` | Routes from pad to pad through the points given; removes a segment, a whole track or a via |
+| `find_texts`, `add_text`, `edit_text`, `remove_text` | Texts on the board, also the place and size of a designator |
+| `update_board` | Adds the footprints of new schematic parts and gives every pad the net of its pin, like Update PCB Document in Altium |
+
+`undo`, `changes` and `write_to_original` cover the board as well.
+
+- There is no autorouter: a track goes through the points it is given. Tracks do not follow a footprint that moves; the check lists them as unrouted, or refuses the move if they would short.
+- Polygon pours are not poured again. Do that in Altium with Tools > Polygon Pours > Repour All.
+- `update_board` puts new footprints next to the board, to be put in place with `move_footprint`. It takes a footprint from a part of the same kind on the board, or from a `.PcbLib` of the project. It does not remove footprints, rename them or change design rules.
+- The check knows short circuits, clearances and unrouted connections, by the rules of the board. It is not Altium's design rule check: run that before you order boards.
 
 ## Limitations
 
@@ -109,7 +128,7 @@ It does not update the PCB, and it can only add parts that the project already c
 - `src/core`: reads projects, builds the netlist, draws. Shared by the app and the MCP server, independent of the user interface.
 - `src/app`: the React user interface. Files are parsed in a worker.
 - `src/mcp`: the MCP server (stdio).
-- `schematic-editor`: the MCP server that edits a copy of a schematic (Python).
+- `schematic-editor`: the MCP server that edits a copy of a schematic and its PCB (Python).
 - `src-tauri`: the Tauri shell. It only lets the user interface read `.PrjPcb`, `.SchDoc` and `.PcbDoc` files.
 
 ```sh
