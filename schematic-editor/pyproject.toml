@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "altium-schematic-editor"
-version = "0.1.2"
+version = "0.2.0"
 description = "MCP server that edits a copy of an Altium schematic and its PCB"
 requires-python = ">=3.12"
 license = "MIT"

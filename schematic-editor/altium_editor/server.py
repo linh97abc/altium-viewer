@@ -29,7 +29,7 @@ from .space import picture, sheet_size
 
 server = MCPServer(
     "altium-schematic-editor",
-    version="0.1.2",
+    version="0.2.0",
     log_level="WARNING",
     instructions=(
         "Edits an Altium project (.PrjPcb with .SchDoc sheets and a .PcbDoc board) without Altium. All edits go to a copy of the "
