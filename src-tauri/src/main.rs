@@ -71,11 +71,13 @@ fn startup_path() -> Option<PathBuf> {
         .and_then(|path| dunce::canonicalize(path).ok())
 }
 
-/// Where the bundled MCP server lives, for the "connect Claude Code" instructions.
+/// Where the bundled MCP server lives, for the instructions to connect Claude Code or Gemini.
+/// Tauri gives the resource folder with `\\?\` before it on Windows, which not every program understands.
 #[tauri::command]
 fn mcp_server_path(app: AppHandle) -> Result<PathBuf, String> {
     app.path()
         .resolve("mcp/altium-mcp.mjs", BaseDirectory::Resource)
+        .map(|path| dunce::simplified(&path).to_path_buf())
         .map_err(|e| e.to_string())
 }
 
