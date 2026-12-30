@@ -25,7 +25,7 @@ from .space import picture, sheet_size
 
 server = MCPServer(
     "altium-schematic-editor",
-    version="0.1.1",
+    version="0.1.2",
     log_level="WARNING",
     instructions=(
         "Edits an Altium schematic (.PrjPcb with .SchDoc sheets) without Altium. All edits go to a copy of the project: "

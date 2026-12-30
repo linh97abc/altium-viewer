@@ -12,7 +12,7 @@ import { findProjects, ProjectStore } from './store.ts'
 
 const store = new ProjectStore(process.argv[2] ?? process.env.ALTIUM_PROJECT)
 const server = new McpServer(
-  { name: 'altium-viewer', version: '0.1.1' },
+  { name: 'altium-viewer', version: '0.1.2' },
   {
     instructions:
       'Read-only access to Altium Designer projects (.PrjPcb, .SchDoc, .PcbDoc); Altium itself is not needed. ' +
