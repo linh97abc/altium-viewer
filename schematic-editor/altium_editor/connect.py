@@ -1,4 +1,4 @@
-"""Tells Claude Code and Claude Desktop where the editor is, for people who do not edit configuration files."""
+"""Tells Claude Code, Claude Desktop and Google Antigravity (Gemini) where the editor is, for people who do not edit configuration files."""
 
 from __future__ import annotations
 
@@ -96,9 +96,36 @@ def _desktop_folders() -> list[Path]:
     return folders
 
 
-def _change_desktop(folder: Path, connect: bool) -> bool:
+def _desktop_files() -> list[Path]:
+    return [folder / "claude_desktop_config.json" for folder in _desktop_folders()]
+
+
+# --- Google Antigravity, where Gemini works: a file as well --------------------------------------------------------
+
+
+def _antigravity_files() -> list[Path]:
+    home = Path.home()
+    gemini = home / ".gemini"
+    # .gemini alone is not enough: Gemini CLI has it too, and does not read these files.
+    signs = [home / ".antigravity", gemini / "config", *gemini.glob("antigravity*")]
+    if local := os.environ.get("LOCALAPPDATA"):
+        signs += Path(local, "Programs").glob("Antigravity*")
+    if not any(sign.is_dir() for sign in signs):
+        return []
+    files = [gemini / "config/mcp_config.json"]
+    # Where versions before the move to the folder above look.
+    former = gemini / "antigravity/mcp_config.json"
+    if former.is_file():
+        files.append(former)
+    # One may be a link to the other. Replacing the link itself would separate them.
+    return list(dict.fromkeys(file.resolve() for file in files))
+
+
+# --- changing such a file ------------------------------------------------------------------------------------------
+
+
+def _change_file(file: Path, connect: bool) -> bool:
     """Add or remove the editor and leave everything else in the file as it is."""
-    file = folder / "claude_desktop_config.json"
     try:
         text = file.read_text("utf-8-sig") if file.is_file() else ""
         config = json.loads(text) if text.strip() else {}
@@ -110,7 +137,7 @@ def _change_desktop(folder: Path, connect: bool) -> bool:
             servers[NAME] = {"command": _program()}
         else:
             del servers[NAME]
-        folder.mkdir(parents=True, exist_ok=True)
+        file.parent.mkdir(parents=True, exist_ok=True)
         if text:
             shutil.copyfile(file, file.with_name(file.name + ".before-altium-edit"))
         fresh = file.with_name(file.name + ".new")
@@ -122,14 +149,19 @@ def _change_desktop(folder: Path, connect: bool) -> bool:
         return False
 
 
+def _change_files(files: list[Path], connect: bool) -> bool | None:
+    """Whether all are changed, or None without any."""
+    return all([_change_file(file, connect) for file in files]) if files else None
+
+
 # --- commands ------------------------------------------------------------------------------------------------------
 
 
 def connect() -> int:
-    """Connect every Claude on this computer and say what came of it. Returns 0 when at least one is connected."""
+    """Connect every program on this computer that can use the editor and say what came of it. Returns 0 when at least one is connected."""
     code = _connect_claude_code()
-    folders = _desktop_folders()
-    desktop = all([_change_desktop(folder, True) for folder in folders]) if folders else None
+    desktop = _change_files(_desktop_files(), True)
+    antigravity = _change_files(_antigravity_files(), True)
     # No paths here: the installer reads this, and a user name can hold any letter.
     print({True: "Claude Code: connected. Start a new conversation.", False: "Claude Code: FAILED.", None: "Claude Code: not found."}[code])
     print(
@@ -139,13 +171,19 @@ def connect() -> int:
             None: "Claude Desktop: not found.",
         }[desktop]
     )
-    return 0 if code or desktop else 1
+    print(
+        {
+            True: "Antigravity (Gemini): connected. Close Antigravity completely and open it again.",
+            False: "Antigravity (Gemini): FAILED, its configuration file could not be changed.",
+            None: "Antigravity (Gemini): not found.",
+        }[antigravity]
+    )
+    return 0 if code or desktop or antigravity else 1
 
 
 def disconnect() -> int:
     _disconnect_claude_code()
-    for folder in _desktop_folders():
-        _change_desktop(folder, False)
+    _change_files(_desktop_files() + _antigravity_files(), False)
     return 0
 
 
@@ -158,6 +196,6 @@ def run(arguments: list[str]) -> int | None:
     result = connect()
     if "--wait" in arguments:
         if result:
-            print("\nInstall Claude Desktop or Claude Code, open it once, then run this again.")
+            print("\nInstall Claude Desktop, Claude Code or Antigravity, open it once, then run this again.")
         input("\nPress Enter to close this window.")
     return result

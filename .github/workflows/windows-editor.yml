@@ -37,7 +37,7 @@ jobs:
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Qp "/DVersion=$version" installer\setup.iss
           if ($LASTEXITCODE) { throw 'the installer could not be made' }
 
-      - name: Install without administrator rights, connect to Claude, edit a schematic, and uninstall
+      - name: Install without administrator rights, connect to Claude and Antigravity, edit a schematic, and uninstall
         run: |
           $ErrorActionPreference = 'Stop'
           $setup = Get-Item dist/*-setup.exe
@@ -45,10 +45,10 @@ jobs:
           $manifest = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($setup))
           if (-not $manifest.Contains('level="asInvoker"')) { throw 'the installer asks for more rights' }
 
-          # Claude Code itself, and what Claude Desktop leaves on a computer.
+          # Claude Code itself, and what Claude Desktop and Antigravity leave on a computer.
           npm install --global --silent @anthropic-ai/claude-code
-          $desktop = "$env:APPDATA\Claude\claude_desktop_config.json", "$env:LOCALAPPDATA\Packages\Claude_test\LocalCache\Roaming\Claude\claude_desktop_config.json"
-          foreach ($file in $desktop) {
+          $configs = "$env:APPDATA\Claude\claude_desktop_config.json", "$env:LOCALAPPDATA\Packages\Claude_test\LocalCache\Roaming\Claude\claude_desktop_config.json", "$HOME\.gemini\config\mcp_config.json"
+          foreach ($file in $configs) {
             New-Item (Split-Path $file) -ItemType Directory -Force | Out-Null
             '{"mcpServers":{"other":{"command":"x"}}}' | Set-Content $file
           }
@@ -64,8 +64,8 @@ jobs:
             if (-not (Test-Path "$app\$file")) { throw "$file is not in $app" }
           }
 
-          Select-String 'Claude (Code|Desktop):' setup.log | ForEach-Object Line
-          foreach ($file in $desktop) { if ((Servers $file) -ne 'altium-edit other') { throw "not connected in $file" } }
+          Select-String '(Claude (Code|Desktop)|Antigravity \(Gemini\)):' setup.log | ForEach-Object Line
+          foreach ($file in $configs) { if ((Servers $file) -ne 'altium-edit other') { throw "not connected in $file" } }
           $registered = (Get-Content "$HOME\.claude.json" -Raw | ConvertFrom-Json).mcpServers.'altium-edit'.command
           if ($registered -ne "$app\altium-schematic-editor.exe") { throw "Claude Code would start '$registered'" }
 
@@ -77,7 +77,7 @@ jobs:
           # The uninstaller goes on in a process of its own.
           foreach ($second in 1..30) { if (Test-Path $app) { Start-Sleep 1 } }
           if (Test-Path $app) { throw "$app is still there" }
-          foreach ($file in $desktop) { if ((Servers $file) -ne 'other') { throw "still connected in $file" } }
+          foreach ($file in $configs) { if ((Servers $file) -ne 'other') { throw "still connected in $file" } }
           if (Servers "$HOME\.claude.json") { throw 'still connected to Claude Code' }
 
       - uses: actions/upload-artifact@v7

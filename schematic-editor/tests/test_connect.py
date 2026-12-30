@@ -45,10 +45,10 @@ class ConnectTest(unittest.TestCase):
             file.write_text(text, "utf-8")
         return file
 
-    def test_without_claude(self):
+    def test_without_any_program(self):
         code, said = self.run_connect()
         self.assertEqual(code, 1)
-        self.assertEqual(said.count("not found"), 2)
+        self.assertEqual(said.count("not found"), 3)
         self.assertEqual(self.calls, [])
 
     def test_desktop_keeps_what_was_there(self):
@@ -78,6 +78,53 @@ class ConnectTest(unittest.TestCase):
                 self.assertEqual(code, 1)
                 self.assertIn("Claude Desktop: FAILED", said)
                 self.assertEqual(file.read_text("utf-8"), text)
+
+    def servers(self, file: Path) -> dict:
+        return json.loads(file.read_text("utf-8"))["mcpServers"]
+
+    def test_antigravity(self):
+        for sign in (".antigravity", ".gemini/config", ".gemini/antigravity", ".gemini/antigravity-ide", "Local/Programs/Antigravity IDE"):
+            with self.subTest(sign), tempfile.TemporaryDirectory() as home:
+                self.home = Path(home)
+                (self.home / sign).mkdir(parents=True)
+                with mock.patch.dict(os.environ, {"LOCALAPPDATA": str(self.home / "Local")}):
+                    code, said = self.run_connect()
+                self.assertEqual(code, 0)
+                self.assertIn("Antigravity (Gemini): connected", said)
+                self.assertEqual(self.servers(self.home / ".gemini/config/mcp_config.json"), {"altium-edit": {"command": PROGRAM}})
+                self.assertFalse((self.home / ".gemini/antigravity/mcp_config.json").exists())
+
+    def test_gemini_cli_is_not_antigravity(self):
+        (self.home / ".gemini").mkdir()
+        self.assertEqual(self.run_connect()[0], 1)
+        self.assertEqual(list((self.home / ".gemini").iterdir()), [])
+
+    def test_antigravity_keeps_what_was_there(self):
+        fresh, former = (self.home / ".gemini" / folder / "mcp_config.json" for folder in ("config", "antigravity"))
+        for file in (fresh, former):
+            file.parent.mkdir(parents=True)
+        fresh.write_text('{"mcpServers": {"other": {"serverUrl": "https://x"}}}', "utf-8")
+        # Antigravity itself leaves an empty file.
+        former.write_text("", "utf-8")
+        self.assertEqual(self.run_connect()[0], 0)
+        self.assertEqual(self.servers(fresh), {"other": {"serverUrl": "https://x"}, "altium-edit": {"command": PROGRAM}})
+        self.assertEqual(self.servers(former), {"altium-edit": {"command": PROGRAM}})
+        connect.disconnect()
+        self.assertEqual(self.servers(fresh), {"other": {"serverUrl": "https://x"}})
+        self.assertEqual(self.servers(former), {})
+
+    def test_antigravity_with_a_link_between_its_files(self):
+        fresh, former = (self.home / ".gemini" / folder / "mcp_config.json" for folder in ("config", "antigravity"))
+        for file in (fresh, former):
+            file.parent.mkdir(parents=True)
+        fresh.write_text("{}", "utf-8")
+        try:
+            former.symlink_to(fresh)
+        except OSError:
+            self.skipTest("Windows allows links only to administrators and developers")
+        self.assertEqual(self.run_connect()[0], 0)
+        self.assertTrue(former.is_symlink())
+        self.assertEqual(self.servers(fresh), {"altium-edit": {"command": PROGRAM}})
 
     def test_claude_code_from_the_vscode_extension(self):
         command = self.home / ".vscode/extensions/anthropic.claude-code-2.1.0/resources/native-binary/claude.exe"

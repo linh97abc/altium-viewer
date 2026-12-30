@@ -4,7 +4,7 @@
   "private": true,
   "license": "MIT",
   "type": "module",
-  "description": "Viewer for Altium projects (schematic, PCB, 3D) with an MCP server for Claude Code",
+  "description": "Viewer for Altium projects (schematic, PCB, 3D) with an MCP server for Claude Code and Gemini",
   "engines": {
     "node": ">=22.18"
   },

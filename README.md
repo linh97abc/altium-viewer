@@ -1,6 +1,6 @@
 # Altium Viewer
 
-A desktop app (Tauri) for viewing Altium projects without Altium installed, plus an MCP server that lets Claude Code read the same projects. Both are read-only: they never write to your design files. A separate, optional tool lets Claude Code [edit a copy of a schematic](#editing-a-schematic).
+A desktop app (Tauri) for viewing Altium projects without Altium installed, plus an MCP server that lets Claude Code, or Gemini in Google Antigravity, read the same projects. Both are read-only: they never write to your design files. A separate, optional tool lets them [edit a copy of a schematic](#editing-a-schematic).
 
 - **Schematic**: browse the sheets, click a wire or a component to see its connections, search by name, value or footprint.
 - **PCB**: switch layers on and off, view the board from the bottom, highlight a net or a component against a dimmed board.
@@ -42,7 +42,7 @@ npm run build:mcp
 claude mcp add altium -- node "$PWD/dist-mcp/altium-mcp.mjs" "/path/to/Board.PrjPcb"
 ```
 
-The last argument is the default project. Without it, the server looks for a `.PrjPcb` file in the working directory; each tool that reads a project also accepts its own `project`. The server reloads a project when its files change on disk.
+The last argument, here and below, is the default project. Without it, the server looks for a `.PrjPcb` file in the working directory; each tool that reads a project also accepts its own `project`. The server reloads a project when its files change on disk.
 
 | Tool | Returns |
 |---|---|
@@ -54,11 +54,25 @@ The last argument is the default project. Without it, the server looks for a `.P
 | `view_schematic`, `view_pcb` | A PNG image, zoomed in on a component or net; for schematics also on a region |
 | `pcb_info` | Board size, layers, component placement, the net of each pad |
 
+## Connecting Gemini (Antigravity)
+
+In the app, click **Connect Gemini** to get the configuration with the paths filled in. In the agent panel of Antigravity, open **…** › **MCP Servers** › **Manage MCP Servers** › **View raw config** and add it there. The file is `~/.gemini/config/mcp_config.json`:
+
+```json
+{
+  "mcpServers": {
+    "altium": { "command": "node", "args": ["/path/to/altium-mcp.mjs", "/path/to/Board.PrjPcb"] }
+  }
+}
+```
+
+Then close Antigravity completely and open it again. The tools are the same as above.
+
 ## Editing a schematic
 
 `schematic-editor` is a second MCP server, written in Python on top of [altium-monkey](https://pypi.org/project/altium-monkey/). It is not part of the app and has an installer of its own. It takes requests such as "pull PB13 of U6 up to 3V3 through 10k": it copies a 10k resistor that the project already uses, finds room for it, and draws the wire and the power port.
 
-**On Windows**, download `altium-schematic-editor_..._x64-setup.exe` from [Releases](https://github.com/linh97abc/altium-viewer/releases) and run it. It needs no administrator rights, no Python and no Node.js. It connects itself to Claude Code and Claude Desktop if they are installed; start a new conversation in Claude Code, or quit Claude Desktop completely and open it again. If you install Claude later, choose **Connect Altium Schematic Editor to Claude** in the Start menu.
+**On Windows**, download `altium-schematic-editor_..._x64-setup.exe` from [Releases](https://github.com/linh97abc/altium-viewer/releases) and run it. It needs no administrator rights, no Python and no Node.js. It connects itself to Claude Code, Claude Desktop and Antigravity (Gemini) if they are installed; start a new conversation in Claude Code, or quit Claude Desktop or Antigravity completely and open it again. If you install one of them later, choose **Connect Altium Schematic Editor to Claude or Gemini** in the Start menu.
 
 **From the source code**, you need Python 3.12 or later:
 
@@ -71,7 +85,7 @@ claude mcp add altium-edit -- "$PWD/schematic-editor/.venv/bin/altium-schematic-
 - All edits go to a copy of the project, by default in a folder next to it with `-edit` added to the name.
 - It compares the netlist before and after every edit. An edit that would connect the wrong pins is refused.
 - **Open the copy in Altium Designer and review it before you use it.** The files have been checked with this app, not with Altium.
-- When you are satisfied, ask Claude to write the changes to the original. It lists what will be replaced and asks first. Only the changed sheets are replaced, including what you changed in the copy yourself, and the former ones are kept in a `-backup-` folder next to the project. It refuses if the original schematic has changed since it was copied. Close the project in Altium before, and open it again after.
+- When you are satisfied, ask Claude or Gemini to write the changes to the original. It lists what will be replaced and asks first. Only the changed sheets are replaced, including what you changed in the copy yourself, and the former ones are kept in a `-backup-` folder next to the project. It refuses if the original schematic has changed since it was copied. Close the project in Altium before, and open it again after.
 
 | Tool | Does |
 |---|---|

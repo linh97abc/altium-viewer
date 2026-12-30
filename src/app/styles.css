@@ -575,6 +575,11 @@ dialog h3 {
   font-size: 13px;
 }
 
+dialog ol {
+  margin: 0 0 10px;
+  padding-left: 20px;
+}
+
 dialog form {
   margin-top: 20px;
   text-align: right;

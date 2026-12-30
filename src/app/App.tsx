@@ -17,7 +17,7 @@ import {
 } from './backend.ts'
 import { Board3dView } from './Board3dView.tsx'
 import { Canvas2d, type Canvas2dHandle } from './Canvas2d.tsx'
-import { ConnectDialog } from './ConnectDialog.tsx'
+import { type Assistant, ConnectDialog } from './ConnectDialog.tsx'
 import { type CopyItem, CopyMenu } from './CopyMenu.tsx'
 import { componentPins, componentText, type Measure, netPins, textAt } from './copy.ts'
 import type { Net } from '../core/netlist.ts'
@@ -93,7 +93,7 @@ export function App() {
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
   const [recent, setRecent] = useState(readRecent)
-  const [connecting, setConnecting] = useState(false)
+  const [connecting, setConnecting] = useState<Assistant>()
   const [notice, setNotice] = useState<{ text: string; failed?: boolean }>()
   const [menu, setMenu] = useState<{ at: Pt; items: CopyItem[] }>()
   const [layers, setLayers] = useState<string[]>([])
@@ -421,8 +421,11 @@ export function App() {
             Fit
           </button>
         )}
-        <button type="button" onClick={() => setConnecting(true)}>
+        <button type="button" onClick={() => setConnecting('claude')}>
           Connect Claude Code
+        </button>
+        <button type="button" onClick={() => setConnecting('gemini')} title="For Gemini in Google Antigravity">
+          Connect Gemini
         </button>
       </TitleBar>
 
@@ -647,7 +650,7 @@ export function App() {
         </aside>
       )}
       {menu && <CopyMenu at={menu.at} items={menu.items} onClose={() => setMenu(undefined)} />}
-      {connecting && <ConnectDialog project={info.path} onClose={() => setConnecting(false)} />}
+      {connecting && <ConnectDialog assistant={connecting} project={info.path} onClose={() => setConnecting(undefined)} />}
     </div>
   )
 }
