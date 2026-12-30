@@ -3,6 +3,7 @@ import {
   type AltiumSchDoc,
   getSchematicCoordinate,
   getSchematicRecordPoints,
+  parseAltiumBinaryPropertyRecord,
   serializeAltiumSheetToSvg,
 } from 'altiumts'
 import { evaluateExpression, type Lookup } from './expressions.ts'
@@ -44,20 +45,34 @@ export interface NamedPoint {
 export interface SheetPort {
   name: string
   io: string
+  /** Harness type, for a port that carries a signal harness. */
+  harness: string
   ends: [Pt, Pt]
 }
 
 export interface SheetEntry {
   name: string
   io: string
+  harness: string
   at: Pt
 }
 
 export interface SheetSymbol {
   name: string
   fileName: string
+  /** Set for a sheet from a workspace or a device sheet folder. */
+  managed?: { item: string; revision: string }
   box: Box
   entries: SheetEntry[]
+}
+
+export interface HarnessConnector {
+  type: string
+  /** Names of the entries, from top to bottom. */
+  entries: string[]
+  box: Box
+  /** Where the signal harness attaches. */
+  primary: Pt
 }
 
 export interface Sheet {
@@ -74,7 +89,9 @@ export interface Sheet {
   powerPorts: NamedPoint[]
   ports: SheetPort[]
   symbols: SheetSymbol[]
-  hasHarness: boolean
+  /** Active No ERC markers. */
+  noErc: Pt[]
+  harness: { connectors: HarnessConnector[]; lines: Pt[][] }
   /** Text frames and notes, whose text wraps and may be cut off in the drawing. */
   notes: { text: string; box: Box }[]
   /** Free text, notes and text frames, for reading a sheet without looking at it. */
@@ -91,10 +108,13 @@ const DIRECTIONS: Pt[] = [
   { x: 0, y: -1 },
 ]
 
-const text = (record: AltiumRecord, key: string) => record.getDecoded(key) ?? ''
-const coordinate = (record: AltiumRecord, key: string, fallback = 0) =>
+/** Direction a pin or power port points in, from its orientation in quarter turns. */
+export const directionOf = (orientation: number) => DIRECTIONS[orientation & 3]!
+
+export const text = (record: AltiumRecord, key: string) => record.getDecoded(key) ?? ''
+export const coordinate = (record: AltiumRecord, key: string, fallback = 0) =>
   getSchematicCoordinate(record, { key, fallback })
-const location = (record: AltiumRecord): Pt => ({
+export const location = (record: AltiumRecord): Pt => ({
   x: coordinate(record, 'LOCATION.X'),
   y: coordinate(record, 'LOCATION.Y'),
 })
@@ -104,7 +124,7 @@ export const plainName = (name: string) => name.replaceAll('\\', '').trim()
 
 function readPin(record: AltiumRecord): SheetPin {
   const conglomerate = record.getNumber('PINCONGLOMERATE')
-  const direction = DIRECTIONS[(conglomerate ?? record.getNumber('ORIENTATION') ?? 0) & 3]!
+  const direction = directionOf(conglomerate ?? record.getNumber('ORIENTATION') ?? 0)
   const length = coordinate(record, 'PINLENGTH', 10)
   const base = location(record)
   const hidden = record.getBoolean('ISHIDDEN') === true || ((conglomerate ?? 0) & 4) !== 0
@@ -119,7 +139,7 @@ function readPin(record: AltiumRecord): SheetPin {
   }
 }
 
-const cornerPoints = (record: AltiumRecord): Pt[] => [
+export const cornerPoints = (record: AltiumRecord): Pt[] => [
   location(record),
   { x: coordinate(record, 'CORNER.X'), y: coordinate(record, 'CORNER.Y') },
 ]
@@ -218,35 +238,38 @@ export function lookupIn(...scopes: Record<string, string>[]): Lookup {
   }
 }
 
+/** Entry offsets are stored in grid steps of 10 units, with a separate fraction. */
+export const entryOffset = (record: AltiumRecord) =>
+  (record.getNumber('DISTANCEFROMTOP') ?? 0) * 10 + (record.getNumber('DISTANCEFROMTOP_FRAC1') ?? 0) / 100_000
+
+/** Sides are left, right, top, bottom; offsets run down, or to the right. */
+function pointOnSide({ minX, minY, maxX, maxY }: Box, side: number, offset: number): Pt {
+  if (side === 1) return { x: maxX, y: maxY - offset }
+  if (side === 2) return { x: minX + offset, y: maxY }
+  if (side === 3) return { x: minX + offset, y: minY }
+  return { x: minX, y: maxY - offset }
+}
+
+const sizedBox = (record: AltiumRecord): Box => {
+  const { x, y } = location(record)
+  return { minX: x, minY: y - coordinate(record, 'YSIZE'), maxX: x + coordinate(record, 'XSIZE'), maxY: y }
+}
+
 function readSymbol(doc: AltiumSchDoc, record: AltiumRecord): SheetSymbol {
-  const at = location(record)
-  const width = coordinate(record, 'XSIZE')
-  const height = coordinate(record, 'YSIZE')
-  const symbol: SheetSymbol = {
-    name: '',
-    fileName: '',
-    box: { minX: at.x, minY: at.y - height, maxX: at.x + width, maxY: at.y },
-    entries: [],
+  const symbol: SheetSymbol = { name: '', fileName: '', box: sizedBox(record), entries: [] }
+  if (!/^(normal)?$/i.test(text(record, 'SYMBOLTYPE'))) {
+    symbol.managed = { item: text(record, 'DESIGNITEMID'), revision: text(record, 'REVISIONGUID') }
   }
   for (const child of doc.getOwnedRecords(record)) {
     if (child.recordKind === '32') symbol.name = text(child, 'TEXT')
     else if (child.recordKind === '33') symbol.fileName = text(child, 'TEXT')
     else if (child.recordKind === '16') {
       const side = child.getNumber('SIDE') ?? 0
-      // Entry offsets are stored in grid steps of 10 units, with a separate fraction.
-      const offset =
-        (child.getNumber('DISTANCEFROMTOP') ?? 0) * 10 + (child.getNumber('DISTANCEFROMTOP_FRAC1') ?? 0) / 100_000
       symbol.entries.push({
         name: plainName(text(child, 'NAME')),
         io: IO[child.getNumber('IOTYPE') ?? 0] ?? 'unspecified',
-        at:
-          side === 1
-            ? { x: at.x + width, y: at.y - offset }
-            : side === 2
-              ? { x: at.x + offset, y: at.y }
-              : side === 3
-                ? { x: at.x + offset, y: at.y - height }
-                : { x: at.x, y: at.y - offset },
+        harness: text(child, 'HARNESSTYPE'),
+        at: pointOnSide(symbol.box, side, entryOffset(child)),
       })
     }
   }
@@ -261,14 +284,45 @@ function readPort(record: AltiumRecord): SheetPort {
   return {
     name: plainName(text(record, 'NAME')),
     io: IO[record.getNumber('IOTYPE') ?? 0] ?? 'unspecified',
+    harness: text(record, 'HARNESSTYPE'),
     ends: [start, vertical ? { x: start.x, y: start.y + width } : { x: start.x + width, y: start.y }],
   }
 }
 
-/** Harness connectors live in a side stream that the parser leaves undecoded. */
-function usesHarness(doc: AltiumSchDoc): boolean {
-  const additional = doc.compoundFile?.streams.find((stream) => stream.path.at(-1) === 'Additional')
-  return additional !== undefined && new TextDecoder('latin1').decode(additional.content).includes('|RECORD=215|')
+/** Harness objects live in a side stream that the parser leaves undecoded, numbered on their own. */
+function readHarness(doc: AltiumSchDoc): Sheet['harness'] {
+  const harness: Sheet['harness'] = { connectors: [], lines: [] }
+  const bytes = doc.compoundFile?.streams.find((stream) => stream.path.at(-1) === 'Additional')?.content
+  if (!bytes) return harness
+  const records: (AltiumRecord | undefined)[] = []
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  for (let at = 0; at + 4 <= bytes.length; ) {
+    // The top byte tells text records (0) from binary ones.
+    const header = view.getUint32(at, true)
+    const end = at + 4 + (header & 0xffffff)
+    records.push(header >>> 24 ? undefined : parseAltiumBinaryPropertyRecord(bytes.subarray(at + 4, end)))
+    at = end
+  }
+  const connectors = new Map<number, HarnessConnector & { offsets: [number, string][] }>()
+  records.forEach((record, index) => {
+    if (record?.recordKind === '215') {
+      const box = sizedBox(record)
+      const side = record.getNumber('HARNESSCONNECTORSIDE') ?? 0
+      const primary = pointOnSide(box, side, coordinate(record, 'PRIMARYCONNECTIONPOSITION'))
+      connectors.set(index, { type: '', entries: [], box, primary, offsets: [] })
+    } else if (record?.recordKind === '218') harness.lines.push(getSchematicRecordPoints(record))
+  })
+  for (const record of records) {
+    // Owners are counted from the record after the header; the first one is left out.
+    const owner = record && connectors.get((record.getNumber('OWNERINDEX') ?? 0) + 1)
+    if (record?.recordKind === '217' && owner) owner.type = text(record, 'TEXT')
+    if (record?.recordKind === '216' && owner) owner.offsets.push([entryOffset(record), text(record, 'NAME')])
+  }
+  for (const { offsets, ...connector } of connectors.values()) {
+    connector.entries = offsets.sort((a, b) => a[0] - b[0]).map(([, name]) => name)
+    harness.connectors.push(connector)
+  }
+  return harness
 }
 
 export function readSheet(doc: AltiumSchDoc, path: string): Sheet {
@@ -294,7 +348,8 @@ export function readSheet(doc: AltiumSchDoc, path: string): Sheet {
     powerPorts: [],
     ports: [],
     symbols: [],
-    hasHarness: usesHarness(doc),
+    noErc: [],
+    harness: readHarness(doc),
     notes: [],
     texts: [],
     parameters: {},
@@ -312,6 +367,9 @@ export function readSheet(doc: AltiumSchDoc, path: string): Sheet {
         break
       case '18':
         sheet.ports.push(readPort(record))
+        break
+      case '22':
+        if (record.getBoolean('ISACTIVE') !== false) sheet.noErc.push(location(record))
         break
       case '25':
         sheet.netLabels.push({ name: plainName(text(record, 'TEXT')), at: location(record) })

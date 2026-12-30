@@ -8,6 +8,8 @@ const HIGHLIGHT = '#e6007a'
 export interface SheetFocus {
   nets?: Net[]
   components?: Component[]
+  /** A place to ring, such as that of a problem. */
+  spot?: Pt
 }
 
 const n = (value: number) => Number(value.toFixed(2))
@@ -40,6 +42,10 @@ export function sheetOverlay(sheet: Sheet, sheetIndex: number, focus: SheetFocus
       )
     }
   }
+  if (focus.spot) {
+    const at = `cx="${n(sheetX(focus.spot.x))}" cy="${n(sheetY(sheet, focus.spot.y))}"`
+    parts.push(`<circle ${at} r="16" fill="${HIGHLIGHT}" fill-opacity="0.08" stroke="${HIGHLIGHT}" stroke-width="2.5"/>`)
+  }
   return `<g stroke-linecap="round" stroke-linejoin="round">${parts.join('')}</g>`
 }
 
@@ -54,6 +60,7 @@ export function focusBox(sheetIndex: number, focus: SheetFocus): Box | undefined
       if (geometry.sheet === sheetIndex) points.push(...geometry.wires.flat(), ...geometry.points)
     }
   }
+  if (focus.spot) points.push(focus.spot)
   return boxOf(points)
 }
 

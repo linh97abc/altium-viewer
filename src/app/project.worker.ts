@@ -15,6 +15,7 @@ const call = connect(self as never, {
     return { info: current.info(), sheets: current.sheets, components: current.components, nets: current.nets }
   },
   sheetSvg: (index: number) => project().sheetSvg(index),
+  check: () => project().check(),
   pcb: (index: number) => project().pcb(index),
   pcbSvg: (index: number, options: PcbRenderOptions) => project().pcbSvg(index, options),
   board3d: async (index: number) => readBoard3d(await project().pcbDocument(index), await project().pcb(index)),

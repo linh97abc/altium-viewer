@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { Issue } from '../core/checks/issue.ts'
 import { type Box, boxOf, type Pt, SHEET_MARGIN } from '../core/geometry.ts'
 import { focusBox, sheetOverlay } from '../core/highlight.ts'
 import { defaultLayersOf, type PcbModel } from '../core/pcb-model.ts'
 import {
+  checkProject,
   copyImage,
   copyText,
   loadPcb,
@@ -17,6 +19,7 @@ import {
 } from './backend.ts'
 import { Board3dView } from './Board3dView.tsx'
 import { Canvas2d, type Canvas2dHandle } from './Canvas2d.tsx'
+import { ChecksPanel } from './ChecksPanel.tsx'
 import { type Assistant, ConnectDialog } from './ConnectDialog.tsx'
 import { type CopyItem, CopyMenu } from './CopyMenu.tsx'
 import { componentPins, componentText, type Measure, netPins, textAt } from './copy.ts'
@@ -28,7 +31,7 @@ import { TitleBar } from './TitleBar.tsx'
 import { counted } from './words.ts'
 
 type View = { kind: 'sheet' | 'pcb' | '3d'; index: number }
-type Tab = 'documents' | 'components' | 'nets'
+type Tab = 'documents' | 'components' | 'nets' | 'checks'
 
 const RECENT_KEY = 'recent-projects'
 const baseName = (path: string) => path.split(/[\\/]/).pop()!
@@ -88,7 +91,11 @@ export function App() {
   const [view, setView] = useState<View>()
   const [selection, setSelection] = useState<Selection>()
   const [focus, setFocus] = useState(0)
+  /** The problem being looked at, while nothing is selected. */
+  const [issue, setIssue] = useState<Issue>()
   const [tab, setTab] = useState<Tab>('documents')
+  /** The checks take a moment on a large project, so they wait until they are asked for. */
+  const [checking, setChecking] = useState(false)
   const [query, setQuery] = useState('')
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
@@ -110,6 +117,8 @@ export function App() {
       const next = await openProject(path)
       if (turn !== opening.current) return
       setProject(next)
+      // After a reload the problem may be gone, or elsewhere.
+      setIssue(undefined)
       setTitle(`${next.info.name} – Altium Viewer`)
       setView((old) => {
         const count = { sheet: next.info.sheets.length, pcb: next.info.pcbs.length, '3d': next.info.pcbs.length }
@@ -120,6 +129,7 @@ export function App() {
         setSelection(undefined)
         setQuery('')
         setTab('documents')
+        setChecking(false)
       }
       setRecent((old) => {
         const list = [path, ...old.filter((p) => p !== path)].slice(0, 8)
@@ -143,6 +153,8 @@ export function App() {
     })
     return onFileDrop(open)
   }, [open])
+
+  const issues = useLatest(project && checking ? checkProject : undefined, [project, checking], [], setError)
 
   const onBoard = view?.kind === 'pcb' || view?.kind === '3d'
   const pcb = useLatest<PcbModel>(onBoard ? () => loadPcb(view.index) : undefined, [project, onBoard, view?.index], [], setError)
@@ -191,7 +203,7 @@ export function App() {
   /** Select from a list or a link: show where it is, not only that it is selected. */
   const go = useCallback(
     (next: Selection) => {
-      setSelection(next)
+      select(next)
       setFocus((n) => n + 1)
       if (!project || view?.kind !== 'sheet') return
       const key = next.name.toUpperCase()
@@ -204,11 +216,24 @@ export function App() {
     [project, view],
   )
 
+  const select = useCallback((next?: Selection) => {
+    setIssue(undefined)
+    setSelection(next)
+  }, [])
+  const showIssue = useCallback((next: Issue) => {
+    setSelection(undefined)
+    setIssue(next)
+    if (next.sheet === undefined) return
+    setView({ kind: 'sheet', index: next.sheet })
+    setFocus((n) => n + 1)
+  }, [])
+  const spot = issue?.sheet === sheetIndex ? issue.at : undefined
+
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs when a focus is requested or its target appears
   useEffect(() => {
-    if (!focus || !selection) return
+    if (!focus || !(selection || spot)) return
     if (sheet) {
-      const box = focusBox(sheetIndex, component ? { components: [component] } : { nets })
+      const box = focusBox(sheetIndex, component ? { components: [component] } : { nets, spot })
       if (box) {
         canvas.current?.focus({
           minX: box.minX + SHEET_MARGIN,
@@ -217,7 +242,7 @@ export function App() {
           maxY: sheet.height - box.minY + SHEET_MARGIN,
         })
       }
-    } else if (view?.kind === 'pcb' && pcb) {
+    } else if (view?.kind === 'pcb' && pcb && selection) {
       const box = boxOnPcb(pcb, selection)
       if (box) {
         canvas.current?.focus({
@@ -338,7 +363,7 @@ export function App() {
       else if (control && event.key.toLowerCase() === 'f') search.current?.select()
       else if (event.key === 'F5' || (control && event.key.toLowerCase() === 'r')) {
         if (project) void open(project.info.path, true)
-      } else if (event.key === 'Escape') setSelection(undefined)
+      } else if (event.key === 'Escape') select()
       else if (event.key === 'PageDown') step(1)
       else if (event.key === 'PageUp') step(-1)
       else if (!typing && !control && event.key.toLowerCase() === 'f') canvas.current?.fit()
@@ -347,7 +372,7 @@ export function App() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [component, connecting, copyWords, documents, menu, open, pick, project, selection, show, view])
+  }, [component, connecting, copyWords, documents, menu, open, pick, project, select, selection, show, view])
 
   const key = query.trim().toLowerCase()
   const listed = useMemo(() => {
@@ -438,7 +463,7 @@ export function App() {
           value={query}
           onChange={(event) => {
             setQuery(event.target.value)
-            if (event.target.value && tab === 'documents') setTab('components')
+            if (event.target.value && (tab === 'documents' || tab === 'checks')) setTab('components')
           }}
         />
         <div className="tabs" role="tablist">
@@ -447,10 +472,15 @@ export function App() {
               ['documents', 'Files', documents.length],
               ['components', 'Components', listed.components.length],
               ['nets', 'Nets', listed.nets.length],
+              ['checks', 'Checks', issues?.length],
             ] as const
           ).map(([name, label, count]) => (
-            <button type="button" role="tab" key={name} aria-selected={tab === name} onClick={() => setTab(name)}>
-              {label} <small>{count}</small>
+            <button type="button" role="tab" key={name} aria-selected={tab === name} onClick={() => {
+                setTab(name)
+                if (name === 'checks') setChecking(true)
+              }}
+            >
+              {label} {count !== undefined && <small>{count}</small>}
             </button>
           ))}
         </div>
@@ -498,7 +528,8 @@ export function App() {
                 </button>
               </li>
             ))}
-          {tab !== 'documents' && !listed[tab].length && <li className="empty">No results for “{query}”.</li>}
+          {tab === 'checks' && <ChecksPanel issues={issues} current={issue} sheetNames={sheetNames} onShow={showIssue} />}
+          {(tab === 'components' || tab === 'nets') && !listed[tab].length && <li className="empty">No results for “{query}”.</li>}
         </ul>
         {info.warnings.length > 0 && (
           <details className="warnings">
@@ -531,7 +562,7 @@ export function App() {
               })
             }}
             onPick={(at, tolerance) =>
-              setSelection(
+              select(
                 pickOnSheet(
                   { x: at.x - SHEET_MARGIN, y: sheet.height - at.y + SHEET_MARGIN },
                   tolerance,
@@ -546,7 +577,7 @@ export function App() {
               // The overlay is built from numbers only, never from text in the file.
               // biome-ignore lint/security/noDangerouslySetInnerHtml: see above
               dangerouslySetInnerHTML={{
-                __html: sheetOverlay(sheet, sheetIndex, component ? { components: [component] } : { nets }),
+                __html: sheetOverlay(sheet, sheetIndex, component ? { components: [component] } : { nets, spot }),
               }}
             />
           </Canvas2d>
@@ -572,7 +603,7 @@ export function App() {
               openMenu(screen, { net, component: part, name: net || part ? undefined : found?.name })
             }}
             onPick={(at, tolerance) =>
-              setSelection(pickOnPcb({ x: at.x + pcb.view.minX, y: pcb.view.maxY - at.y }, tolerance, pcb, new Set(layers)))
+              select(pickOnPcb({ x: at.x + pcb.view.minX, y: pcb.view.maxY - at.y }, tolerance, pcb, new Set(layers)))
             }
           />
         )}
@@ -581,7 +612,7 @@ export function App() {
             index={view.index}
             pcb={pcb}
             selected={selection?.kind === 'component' ? selection.name : undefined}
-            onSelect={(name) => setSelection(name ? { kind: 'component', name } : undefined)}
+            onSelect={(name) => select(name ? { kind: 'component', name } : undefined)}
           />
         )}
         {loading && (

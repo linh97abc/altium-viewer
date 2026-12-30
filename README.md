@@ -5,8 +5,9 @@ A desktop app (Tauri) for viewing Altium projects without Altium installed, plus
 - **Schematic**: browse the sheets, click a wire or a component to see its connections, search by name, value or footprint.
 - **PCB**: switch layers on and off, view the board from the bottom, highlight a net or a component against a dimmed board.
 - **3D**: the board with the STEP models embedded in the PCB file.
+- **Checks**: net labels and wire ends that connect to nothing, sheet entries that do not match the ports of their child sheet, overlapping text and other drafting problems. Click one to see where it is and how to correct it.
 - **Copy**: names, values, part numbers, pin lists with their nets (ready to paste into a spreadsheet), text on the drawing, or any area as a PNG image.
-- **MCP**: 10 read-only tools that work on their own, without the app running.
+- **MCP**: 12 read-only tools that work on their own, without the app running.
 
 ## Getting started
 
@@ -51,6 +52,8 @@ The last argument, here and below, is the default project. Without it, the serve
 | `get_component` | Parameters, and for each pin its net and what it connects to |
 | `get_net` | Every pin on a net, across all sheets |
 | `get_sheet`, `get_bom` | The contents of a sheet; the BOM, optionally for a variant |
+| `check_schematic` | Drafting problems on the sheets, with where they are and what to change |
+| `check_hierarchy` | Sheet entries and ports that do not match, missing child sheets, conflicting harness types |
 | `view_schematic`, `view_pcb` | A PNG image, zoomed in on a component or net; for schematics also on a region |
 | `pcb_info` | Board size, layers, component placement, the net of each pad |
 
@@ -121,7 +124,7 @@ For the PCB, with places in mm from the lower left corner of the board, seen fro
 ## Limitations
 
 - Connections that run through a **signal harness** are not resolved. Of a repeated sheet (**multi-channel**), only one channel is shown. The app and the MCP server warn you in both cases.
-- There is no DRC or ERC.
+- There is no DRC or ERC. The checks look at the drawing and at the sheet hierarchy only, and they measure text with the widths of Arial and Times New Roman, so an overlap may be a little larger or smaller than in Altium. `.Harness` files are not compared with the sheets.
 
 ## Source code
 
@@ -156,6 +159,8 @@ git push --follow-tags
 ```
 
 Reading the Altium formats builds on [altiumts](https://github.com/tscircuit/altiumts) (MIT). STEP models are converted with [occt-import-js](https://github.com/kovacsv/occt-import-js) (LGPL-2.1). On computers without Arial or Times New Roman, text is drawn with [Liberation Sans and Liberation Serif](https://github.com/liberationfonts/liberation-fonts) (OFL-1.1, in `assets/fonts`). The bundled Sans is named Viewer Sans because its italic `Ệ` has been repaired, see `scripts/make-sans.py`.
+
+The checks in `src/core/checks` are a TypeScript port of those of [altium-mcp](https://github.com/coffeenmusic/altium-mcp) (MIT, see `src/core/checks/issue.ts`).
 
 ## License
 

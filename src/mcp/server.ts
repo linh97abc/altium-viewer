@@ -2,6 +2,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import { z } from 'zod'
+import { countRules, type Issue, SEVERITIES } from '../core/checks/issue.ts'
 import { type Box, growBox, unionBox } from '../core/geometry.ts'
 import { composeSvg, focusBox, sheetOverlay, sheetX, sheetY, svgBody } from '../core/highlight.ts'
 import type { Net } from '../core/netlist.ts'
@@ -18,6 +19,7 @@ const server = new McpServer(
       'Read-only access to Altium Designer projects (.PrjPcb, .SchDoc, .PcbDoc); Altium itself is not needed. ' +
       'Start with project_info. Use get_component / get_net / search for connectivity: they are exact, a picture is not. ' +
       'Use view_schematic / view_pcb to look at the drawing; focus on a component or net to get a readable close-up. ' +
+      'check_schematic and check_hierarchy review the drawing and the sheet hierarchy; they do not replace the ERC of Altium. ' +
       'Relay any "warnings" to the user, they mark connections that may be missing.',
   },
 )
@@ -228,6 +230,71 @@ server.registerTool(
   guard(async ({ project: path, variant, offset, limit }) =>
     json(page((await store.open(path)).bom(variant), offset, limit)),
   ),
+)
+
+const describeIssues = (project: AltiumProject, issues: Issue[], offset: number, limit: number) => ({
+  counts: countRules(issues),
+  ...page(
+    issues.map(({ sheet, ...issue }) => ({ ...issue, sheet: sheet === undefined ? undefined : project.sheets[sheet]!.name })),
+    offset,
+    limit,
+  ),
+})
+const severityArg = (least: Issue['severity']) =>
+  z.enum(SEVERITIES).default(least).describe('Leave out what is less severe than this')
+const atLeast = (issues: Issue[], severity: Issue['severity']) =>
+  issues.filter((issue) => SEVERITIES.indexOf(issue.severity) <= SEVERITIES.indexOf(severity))
+
+server.registerTool(
+  'check_schematic',
+  {
+    description:
+      'Drafting problems on the saved sheets. Warnings may be missing connections: net labels that touch nothing, wire ends that go nowhere. ' +
+      'The rest (info) is about reading the drawing: labels off the wire end, text overlaps, wires through parts, slanted wires. ' +
+      '"at" is in sheet units, as the region of view_schematic; positions in "fix" are in mil or mm, as in Altium. ' +
+      'Text widths are close to those of Altium, not exact: look at an overlap before you report it.',
+    inputSchema: {
+      project: projectArg,
+      sheet: z.string().optional().describe('Sheet name or number; default is all sheets'),
+      rules: z.array(z.string()).optional().describe('Only these rules, named as in "counts"'),
+      min_severity: severityArg('info'),
+      ...paging,
+    },
+    annotations: readOnly,
+  },
+  guard(async ({ project: path, sheet, rules, min_severity, offset, limit }) => {
+    const project = await store.open(path)
+    const sheets = sheet ? [findSheet(project, sheet)] : [...project.sheets.keys()]
+    const issues = atLeast(sheets.flatMap((index) => project.checkSheet(index)), min_severity)
+    const wanted = rules ? issues.filter((issue) => rules.includes(issue.rule)) : issues
+    // The most important first, whichever sheet they are on.
+    wanted.sort((a, b) => SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b.severity))
+    return json(describeIssues(project, wanted, offset, limit))
+  }),
+)
+
+server.registerTool(
+  'check_hierarchy',
+  {
+    description:
+      'Whether the sheet symbols of a project match their child sheets: missing sheets, entries without a port and ports without an entry ' +
+      '(with the probable counterpart), I/O types, entries without a wire, and types of signal harnesses. ' +
+      'Finds nothing in a flat project, which has no sheet symbols. "at" is in sheet units, as the region of view_schematic.',
+    inputSchema: { project: projectArg, min_severity: severityArg('warning'), ...paging },
+    annotations: readOnly,
+  },
+  guard(async ({ project: path, min_severity, offset, limit }) => {
+    const project = await store.open(path)
+    if (!project.file) throw new Error('A single sheet has no hierarchy: give the .PrjPcb')
+    return json({
+      net_scope: project.scope,
+      ...(project.scope === 'hierarchical'
+        ? {}
+        : { note: 'In this scope ports connect by name across all sheets, so entries and ports that do not match may do no harm.' }),
+      sheet_symbols: project.sheets.reduce((count, sheet) => count + sheet.symbols.length, 0),
+      ...describeIssues(project, atLeast(await project.checkHierarchy(), min_severity), offset, limit),
+    })
+  }),
 )
 
 const sizeArg = z.number().int().min(400).max(3000).default(1568).describe('Longest side of the image in pixels')

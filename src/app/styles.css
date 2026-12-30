@@ -175,7 +175,7 @@ button.row[aria-current="true"] {
 
 .app {
   display: grid;
-  grid-template: 44px minmax(0, 1fr) / 270px minmax(0, 1fr) auto;
+  grid-template: 44px minmax(0, 1fr) / 300px minmax(0, 1fr) auto;
   height: 100vh;
 }
 
@@ -302,6 +302,59 @@ nav li {
 
 nav li.empty {
   padding: 12px;
+  color: var(--muted);
+}
+
+nav li.check-group {
+  contain-intrinsic-height: auto 29px;
+}
+
+.check-group summary {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  padding: 5px 12px;
+  cursor: pointer;
+}
+
+.check-group summary:hover {
+  background: var(--hover);
+}
+
+.check-group summary > span:nth-child(2) {
+  flex: 1;
+}
+
+.severity {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+
+.severity.error {
+  background: var(--danger);
+}
+
+.severity.warning {
+  background: light-dark(#b36b00, #f0b45a);
+}
+
+button.row.issue {
+  flex-direction: column;
+  gap: 0;
+  padding-left: 28px;
+}
+
+button.row.issue > span {
+  flex: none;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+button.row.issue > .fix {
+  margin-top: 4px;
   color: var(--muted);
 }
 

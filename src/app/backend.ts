@@ -3,6 +3,7 @@ import { getCurrentWebview } from '@tauri-apps/api/webview'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { open } from '@tauri-apps/plugin-dialog'
 import type { Board3d } from '../core/board3d.ts'
+import type { Issue } from '../core/checks/issue.ts'
 import type { Net } from '../core/netlist.ts'
 import type { PcbModel, PcbRenderOptions } from '../core/pcb-model.ts'
 import type { Component, ProjectInfo } from '../core/project.ts'
@@ -28,6 +29,7 @@ const call = connect(new ProjectWorker(), { read: readDocument })
 
 export const openProject = (path: string) => call<OpenProject>('open', path)
 export const sheetSvg = (index: number) => call<string>('sheetSvg', index)
+export const checkProject = () => call<Issue[]>('check')
 export const loadPcb = (index: number) => call<PcbModel>('pcb', index)
 export const pcbSvg = (index: number, options: PcbRenderOptions) => call<string>('pcbSvg', index, options)
 export const loadBoard3d = (index: number) => call<Board3d>('board3d', index)

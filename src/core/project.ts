@@ -1,9 +1,13 @@
 import { AltiumBinaryPcbDoc, AltiumPcbDoc, AltiumSchDoc, parseAltiumFile, serializeAltiumSheetToSvg } from 'altiumts'
+import { checkDrafting } from './checks/drafting.ts'
+import { checkHierarchy } from './checks/hierarchy.ts'
+import type { Issue } from './checks/issue.ts'
 import { correctFontSizes } from './font-size.ts'
 import { type Box, SHEET_MARGIN } from './geometry.ts'
 import { dashLines } from './line-style.ts'
 import { automaticScope, buildNets, type Net, type NetScope } from './netlist.ts'
 import { type PcbDocument, readPcb, renderPcb } from './pcb.ts'
+import { baseName, resolvePath } from './paths.ts'
 import type { PcbModel, PcbRenderOptions } from './pcb-model.ts'
 import { type ProjectFile, readProjectFile } from './project-file.ts'
 import { blankEmptyParameters, lookupIn, readSheet, resolveTexts, type Sheet, type SheetComponent } from './sheet.ts'
@@ -58,20 +62,6 @@ export interface ProjectInfo {
 }
 
 const natural = (a: string, b: string) => a.localeCompare(b, 'en', { numeric: true })
-const baseName = (path: string) => path.split(/[\\/]/).pop()!
-
-/** Resolve an Altium document path (always `\`-separated on disk) against the project folder. */
-export function resolvePath(projectPath: string, document: string): string {
-  if (/^([a-z]:[\\/]|\\\\|\/)/i.test(document)) return document
-  const windows = /^[a-z]:|^\\\\/i.test(projectPath)
-  const separator = windows ? '\\' : '/'
-  const parts = projectPath.split(windows ? /[\\/]/ : /\//).slice(0, -1)
-  for (const part of document.split(/[\\/]/)) {
-    if (part === '..') parts.pop()
-    else if (part && part !== '.') parts.push(part)
-  }
-  return parts.join(separator)
-}
 
 export class AltiumProject {
   readonly path: string
@@ -181,6 +171,31 @@ export class AltiumProject {
     if (!document) throw new RangeError(`No sheet number ${index + 1}`)
     const svg = serializeAltiumSheetToSvg(document, { margin: SHEET_MARGIN, title: this.sheets[index]!.name })
     return correctFontSizes(dashLines(svg, document, SHEET_MARGIN))
+  }
+
+  /** What makes a sheet hard to read, or a connection easy to miss. */
+  checkSheet(index: number): Issue[] {
+    const document = this.documents[index]
+    if (!document) throw new RangeError(`No sheet number ${index + 1}`)
+    return checkDrafting(document, this.sheets[index]!, index)
+  }
+
+  /** Whether the sheet symbols match their child sheets. A lone sheet has no project to look in. */
+  async checkHierarchy(): Promise<Issue[]> {
+    if (!this.file) return []
+    return checkHierarchy(this.path, this.sheets, async (path) => {
+      try {
+        const { document } = parseAltiumFile(await this.read(path))
+        return document instanceof AltiumSchDoc ? readSheet(document, path) : undefined
+      } catch {
+        return undefined
+      }
+    })
+  }
+
+  /** Everything the checks find, connections first. */
+  async check(): Promise<Issue[]> {
+    return [...(await this.checkHierarchy()), ...this.sheets.flatMap((_, index) => this.checkSheet(index))]
   }
 
   component(designator: string): Component | undefined {
@@ -337,7 +352,7 @@ function limitations(sheets: Sheet[]): string[] {
   if (repeated.length) {
     warnings.push(`Multi-channel design (${repeated.join(', ')}): the netlist covers only one channel of each repeated sheet.`)
   }
-  if (sheets.some((sheet) => sheet.hasHarness)) {
+  if (sheets.some((sheet) => sheet.harness.connectors.length > 0)) {
     warnings.push('This project uses signal harnesses: connections that run through a harness between sheets are missing.')
   }
   return warnings

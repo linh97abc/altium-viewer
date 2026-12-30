@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { evaluateExpression, type Lookup } from '../src/core/expressions.ts'
 import { composeSvg } from '../src/core/highlight.ts'
-import { resolvePath } from '../src/core/project.ts'
+import { resolvePath } from '../src/core/paths.ts'
 import { openFixture, sheet } from './fixture.ts'
 
 const values: Lookup = (name) => ({ value: '4.7K', tolerance: '1%', comment: '=Value', loop: '=Loop' })[name.toLowerCase()]

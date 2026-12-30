@@ -115,7 +115,7 @@ test('view_schematic answers on a sheet with a text frame and the server keeps r
   const client = new Client({ name: 'test', version: '0' })
   try {
     await writeFile(join(folder, 'Test.PrjPcb'), '[Design]\r\n[Document1]\r\nDocumentPath=A.SchDoc')
-    await writeFile(join(folder, 'A.SchDoc'), framed().text())
+    await writeFile(join(folder, 'A.SchDoc'), framed().bytes())
     const server = fileURLToPath(new URL('../src/mcp/server.ts', import.meta.url))
     await client.connect(new StdioClientTransport({ command: process.execPath, args: [server, folder] }))
     const calls = [
@@ -132,6 +132,10 @@ test('view_schematic answers on a sheet with a text frame and the server keeps r
       const image = result.content.find((part) => part.type === 'image')
       assert.ok(image, JSON.stringify(args))
       sizeOf(Buffer.from(image.data, 'base64'))
+    }
+    for (const name of ['check_schematic', 'check_hierarchy']) {
+      const result = (await client.callTool({ name, arguments: {} })) as CallToolResult
+      assert.ok(!result.isError, `${name}: ${JSON.stringify(result.content)}`)
     }
   } finally {
     await client.close()
